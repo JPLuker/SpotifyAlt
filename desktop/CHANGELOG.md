@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] — 2026-11-29
+### Added
+- Home shelves: settings lists every shelf with a switch. Promo cards ("New release from…", promoted) start hidden.
+### Fixed
+- The now-playing heart and Like/Unlike find the current song even when Spotify's bar has no widget test id: any track link in the bar, then Spotify's own "currently playing" answer as a last resort.
+- Diagnostics include the current song and an outline of the player bar.
+
 ## [0.2.9] — 2026-11-29
 ### Changed
 - Shared page script update for the Android player bar (no desktop change).

@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.2.9';
+  const VERSION = '0.3.0';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -30,6 +30,7 @@
     keepAddButton: false,
     hideUpsell: false,
     phoneLayout: true, // Android only: lay the desktop site out at the phone's width
+    hiddenShelves: ['New release from…', 'Promoted'], // Home shelves turned off, by shelf name
     customCss: '',
   });
 
@@ -48,7 +49,7 @@
     native: NATIVE_LABELS.map((l) => `button[aria-label="${l}"]`).join(', '),
     row: '[data-testid="tracklist-row"]',
     rowTrackLink: 'a[href*="/track/"]',
-    nowPlaying: '[data-testid="now-playing-widget"], [data-testid="NPV_Panel_OpenDiv"]',
+    nowPlaying: '[data-testid="now-playing-widget"], [data-testid="NPV_Panel_OpenDiv"], [data-testid="now-playing-bar"], [data-hl-np="track"]',
     nowPlayingLink: '[data-testid="now-playing-widget"] a[data-testid="context-link"]',
     nowPlayingWidget: '[data-testid="now-playing-widget"]',
     playPause: '[data-testid="control-button-playpause"]',
@@ -167,7 +168,9 @@
       }
       return isTrackUri(uri) ? uri : null;
     }
-    return null;
+    // Other params name the track too (e.g. ?highlight=spotify:track:ID), encoded or not.
+    const anywhere = href.match(/[?&][a-z]+=spotify(?::|%3A)track(?::|%3A)([A-Za-z0-9]{22})(?:[&#]|$)/i);
+    return anywhere ? `spotify:track:${anywhere[1]}` : null;
   }
 
   function isTrackUri(uri) {
@@ -198,9 +201,14 @@
     const out = {};
     if (!raw || typeof raw !== 'object') return out;
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
-      if (!(key in raw)) continue;
+      if (!(key in raw) || key === 'hiddenShelves') continue;
       const want = typeof DEFAULT_SETTINGS[key];
       if (typeof raw[key] === want) out[key] = raw[key];
+    }
+    if ('hiddenShelves' in raw) {
+      out.hiddenShelves = Array.isArray(raw.hiddenShelves)
+        ? raw.hiddenShelves.filter((x) => typeof x === 'string').map((x) => x.slice(0, 80)).slice(0, 100)
+        : DEFAULT_SETTINGS.hiddenShelves.slice();
     }
     if (typeof out.customCss === 'string' && out.customCss.length > 100000) {
       out.customCss = out.customCss.slice(0, 100000);
@@ -354,19 +362,75 @@
     }
   }
 
+  /** The player bar's track area: Spotify's widget if it has its test id, else found by layout. */
+  function nowPlayingTrackArea() {
+    return document.querySelector(SEL.nowPlayingWidget) || document.querySelector('[data-hl-np="track"]');
+  }
+
+  /** The player bar: the footer/aside around the play button. */
+  function playerBar() {
+    const play = document.querySelector(SEL.playPause);
+    return play ? play.closest('[data-testid="now-playing-bar"], footer, aside, [data-hl-slot="bar"]') : null;
+  }
+
+  /** The bar's track area when there is no test id: the bar's part with the cover art. */
+  function findTrackArea() {
+    const known = document.querySelector(SEL.nowPlayingWidget);
+    if (known) return known;
+    const bar = playerBar();
+    const play = document.querySelector(SEL.playPause);
+    if (!bar || !play) return null;
+    const art = [...bar.querySelectorAll('img')].find((img) => !play.contains(img));
+    return art || null;
+  }
+
+  let apiTrackUri = null;
   function currentTrackUri() {
     if (dealerTrackUri) return dealerTrackUri;
     const link = document.querySelector(SEL.nowPlayingLink);
     const fromLink = link ? trackUriFromHref(link.getAttribute('href')) : null;
     if (fromLink) return fromLink;
-    // Spotify's bar markup changes; any link in the widget that names a track will do.
-    const widget = document.querySelector(SEL.nowPlayingWidget);
-    if (!widget) return null;
-    for (const a of widget.querySelectorAll('a[href]')) {
-      const uri = trackUriFromHref(a.getAttribute('href'));
-      if (uri) return uri;
+    // Spotify's bar markup changes; any link in the bar's track area (or the bar, whose
+    // controls have no track links) that names a track will do.
+    const area = nowPlayingTrackArea() || playerBar();
+    if (area) {
+      for (const a of area.querySelectorAll('a[href]')) {
+        const uri = trackUriFromHref(a.getAttribute('href'));
+        if (uri) return uri;
+      }
     }
-    return null;
+    return apiTrackUri;
+  }
+
+  // Last resort: ask Spotify's Web API what's playing, with the token the page already uses.
+  // Runs only when the song changes (media session title) and nothing else named the track.
+  let lastAskedTitle = null;
+  async function refreshNowPlayingFromApi() {
+    const title = navigator.mediaSession && navigator.mediaSession.metadata ? navigator.mediaSession.metadata.title : null;
+    if (!title || title === lastAskedTitle || !auth.headers.authorization) return;
+    if (dealerTrackUri || (currentTrackUri() && currentTrackUri() !== apiTrackUri)) return;
+    lastAskedTitle = title;
+    if (apiTrackUri) {
+      apiTrackUri = null; // the old song's answer no longer applies
+      scheduleScan();
+    }
+    try {
+      const res = await pageFetch.call(window, 'https://api.spotify.com/v1/me/player/currently-playing', {
+        headers: { authorization: auth.headers.authorization },
+      });
+      if (res.status === 204) return;
+      if (!res.ok) throw new Error(`http-${res.status}`);
+      const json = await res.json();
+      const uri = json && json.item && json.item.uri;
+      if (isTrackUri(uri) && uri !== apiTrackUri) {
+        apiTrackUri = uri;
+        scheduleScan();
+        scheduleState();
+      }
+    } catch (err) {
+      lastAskedTitle = null; // try again on the next change
+      note('now playing lookup', err);
+    }
   }
 
   // ------------------------------------------------------------ library state
@@ -521,6 +585,8 @@
       return { kind: 'row', uri: link ? trackUriFromHref(link.getAttribute('href')) : null };
     }
     if (btn.closest(SEL.nowPlaying)) return { kind: 'now', uri: currentTrackUri() };
+    const bar = playerBar();
+    if (bar && bar.contains(btn)) return { kind: 'now', uri: currentTrackUri() };
     return null;
   }
 
@@ -542,6 +608,8 @@
   function scan() {
     ensureRootClasses();
     if (PHONE()) layoutPhone();
+    applyShelves();
+    refreshNowPlayingFromApi();
     const natives = document.querySelectorAll(SEL.native);
     // Hearts whose Spotify button is gone (React re-rendered) go too.
     document.querySelectorAll('.hl-heart').forEach((heart) => {
@@ -616,6 +684,12 @@
       list.append(label);
     }
 
+    const shelfHead = document.createElement('h3');
+    shelfHead.className = 'hl-panel-sub';
+    shelfHead.textContent = 'Home shelves';
+    const shelfList = document.createElement('div');
+    shelfList.className = 'hl-panel-list hl-shelves';
+
     const cssLabel = document.createElement('label');
     cssLabel.className = 'hl-css';
     const cssText = document.createElement('span');
@@ -668,7 +742,7 @@
     ver.className = 'hl-version';
     ver.textContent = `v${VERSION}`;
 
-    dialog.append(head, list, cssLabel, state, copy, copyOut, ver);
+    dialog.append(head, list, shelfHead, shelfList, cssLabel, state, copy, copyOut, ver);
     dialog.addEventListener('keydown', (e) => e.stopPropagation()); // keep Spotify's shortcuts out of the panel
     return dialog;
   }
@@ -678,6 +752,51 @@
     if (status.auth !== 'ready') return 'Hearts: waiting for Spotify to sign in';
     if (status.lookup === 'failed') return `Hearts: lookup failed (${status.lastError}). Showing Spotify's button instead.`;
     return 'Hearts: working';
+  }
+
+  function renderShelfSwitches(container) {
+    container.textContent = '';
+    const hidden = new Set(settings.hiddenShelves || []);
+    const names = [...new Set([...(settings.hiddenShelves || []), ...shelvesSeen])];
+    if (!names.length) {
+      const empty = document.createElement('p');
+      empty.className = 'hl-status';
+      empty.textContent = 'Open Home once and its shelves show up here.';
+      container.append(empty);
+      return;
+    }
+    for (const name of names) {
+      const label = document.createElement('label');
+      label.className = 'hl-row';
+      const span = document.createElement('span');
+      span.textContent = name;
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.className = 'hl-switch';
+      input.setAttribute('role', 'switch');
+      input.checked = !hidden.has(name);
+      input.addEventListener('change', () => setShelfShown(name, input.checked));
+      label.append(span, input);
+      container.append(label);
+    }
+  }
+
+  function barOutline() {
+    const bar = playerBar();
+    if (!bar) return 'no player bar';
+    const out = [];
+    const walk = (el, depth) => {
+      for (const c of el.children) {
+        if (out.length >= 60 || depth > 6) return;
+        const tid = c.getAttribute('data-testid');
+        const aria = c.getAttribute('aria-label');
+        const href = c.getAttribute('href');
+        out.push(`${depth}:${c.tagName.toLowerCase()}${tid ? `[${tid}]` : ''}${aria ? `(${aria.slice(0, 30)})` : ''}${href ? `{${href.replace(/[?#].*$/, (q) => q.slice(0, 40))}}` : ''}${c.hasAttribute('data-hl-np') ? `<${c.getAttribute('data-hl-np')}>` : ''}`);
+        walk(c, depth + 1);
+      }
+    };
+    walk(bar, 0);
+    return out.join(' ');
   }
 
   function diagnosticText() {
@@ -698,6 +817,8 @@
       `Media: ${audio.join('; ') || 'none'}`,
       `Hearts: ${statusText()}`,
       `Layout: ${slots}`,
+      `Now playing: ${currentTrackUri() || 'unknown'} (dealer ${dealerTrackUri ? 'yes' : 'no'}, api ${apiTrackUri ? 'yes' : 'no'})`,
+      `Player bar: ${barOutline()}`,
       `Dialogs: ${dialogs.join(' | ') || 'none'}`,
       'Recent problems:',
       ...(diagLog.length ? diagLog : ['none']),
@@ -716,6 +837,7 @@
       else el.value = settings[key];
     });
     panel.querySelector('.hl-status').textContent = statusText();
+    renderShelfSwitches(panel.querySelector('.hl-shelves'));
     if (!panel.open) panel.showModal();
   }
 
@@ -732,6 +854,54 @@
   );
 
   // ----------------------------------------------------------- apply settings
+
+  // ------------------------------------------------------------ Home shelves
+
+  // Each shelf on Spotify's pages gets a name; settings lists the names seen with a switch.
+  // Promo shelves share a name ("New release from…") so one switch covers all of them.
+  const SHELVES_SEEN_KEY = 'heartline.shelvesSeen';
+  let shelvesSeen = (() => {
+    const raw = readJson(SHELVES_SEEN_KEY, []);
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string').slice(0, 60) : [];
+  })();
+
+  function shelfName(section) {
+    const text = (section.innerText || section.textContent || '').trim().slice(0, 200);
+    // Page text runs words together ("New release fromKanye West"), so no word boundary here.
+    if (/^New release from/i.test(text)) return 'New release from…';
+    if (/^(Promoted|Sponsored)/i.test(text)) return 'Promoted';
+    const label = section.getAttribute('aria-label');
+    if (label && label.trim()) return label.trim().slice(0, 80);
+    const heading = section.querySelector('h2, [data-encore-id="text"][role="heading"], [role="heading"]');
+    return heading ? (heading.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null : null;
+  }
+
+  function applyShelves() {
+    const main = document.getElementById('main-view') || document.querySelector('main');
+    if (!main) return;
+    const hidden = new Set(settings.hiddenShelves || []);
+    let learned = false;
+    for (const section of main.querySelectorAll('section')) {
+      if (section.parentElement && section.parentElement.closest('#main-view section, main section')) continue; // top-level only
+      const name = shelfName(section);
+      if (!name) continue;
+      if (section.getAttribute('data-hl-shelf') !== name) section.setAttribute('data-hl-shelf', name);
+      const hide = hidden.has(name);
+      if (section.hasAttribute('data-hl-hidden') !== hide) section.toggleAttribute('data-hl-hidden', hide);
+      if (!shelvesSeen.includes(name)) {
+        shelvesSeen = [...shelvesSeen, name].slice(-60);
+        learned = true;
+      }
+    }
+    if (learned) writeJson(SHELVES_SEEN_KEY, shelvesSeen);
+  }
+
+  function setShelfShown(name, shown) {
+    const hidden = new Set(settings.hiddenShelves || []);
+    if (shown) hidden.delete(name);
+    else hidden.add(name);
+    updateSettings({ hiddenShelves: [...hidden] });
+  }
 
   // ----------------------------------------------------------- phone layout
 
@@ -785,7 +955,7 @@
       if (root.style.getPropertyValue('--hl-bar-h') !== barH) root.style.setProperty('--hl-bar-h', barH);
     }
     // Player bar: track on one row, controls on the next, extras (volume, devices) hidden.
-    const widget = document.querySelector(SEL.nowPlayingWidget);
+    const widget = findTrackArea();
     // Anchor on the play button: it's always there, unlike the controls wrapper's test id.
     const controls = document.querySelector('[data-testid="player-controls"]') ||
       document.querySelector(`[data-testid="now-playing-bar"] ${SEL.playPause}, ${SEL.playPause}`);

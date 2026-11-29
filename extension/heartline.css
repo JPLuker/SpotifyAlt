@@ -243,6 +243,12 @@
   }
 }
 
+.hl-panel-sub {
+  margin: 8px 0 4px;
+  font: 600 13px/18px var(--hl-font);
+  color: var(--hl-text-2);
+}
+
 .hl-css {
   display: grid;
   gap: 6px;
@@ -577,6 +583,60 @@ html.hl-phone [data-hl-np='controls'] {
 
 html.hl-phone [data-hl-np='extra'] {
   display: none !important;
+}
+
+/* Home shelves turned off in settings. */
+[data-hl-hidden] {
+  display: none !important;
+}
+
+/* Phone sweep ----------------------------------------------------------------- */
+
+/* A compact top bar: 40 px round buttons (still above the 24 px floor), less padding. */
+html.hl-phone [data-hl-slot='nav'] {
+  padding-block: 4px !important;
+  min-height: 52px;
+}
+
+html.hl-phone #global-nav-bar :is(button, a)[class*='button'],
+html.hl-phone #hl-library-button {
+  min-width: 40px !important;
+  min-height: 40px !important;
+  height: 40px !important;
+  padding-block: 0 !important;
+}
+
+html.hl-phone #global-nav-bar :is(button, a) svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+/* Friend Activity opens a side panel that has no room on a phone. */
+html.hl-phone #global-nav-bar button[aria-label='Friend Activity'],
+html.hl-phone #global-nav-bar [data-testid='friend-activity-button'] {
+  display: none !important;
+}
+
+/* Player bar: big enough to hit, small enough to leave the page room. */
+html.hl-phone [data-hl-np='track'] {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+}
+
+html.hl-phone [data-hl-np='track'] img {
+  width: 48px !important;
+  height: 48px !important;
+  border-radius: 6px;
+}
+
+html.hl-phone [data-hl-np='controls'] {
+  justify-content: center;
+}
+
+html.hl-phone [data-hl-np='controls'] button {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 /* Touch screens have no hover: empty hearts stay visible (DESIGN.md B10). */

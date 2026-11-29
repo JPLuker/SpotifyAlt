@@ -16,6 +16,9 @@ Everything Heartline relies on in Spotify's web player. When Spotify changes som
 | Restyle colors | Encore token sets `.encore-dark-theme`, `.encore-base-set`, `.encore-bright-accent-set` (`--background-*`, `--text-*`, `--essential-*`, `--decorative-*`, `--encore-*-font-stack`) | Spotify's own colors come back in that area. |
 | Theme root | `.encore-dark-theme` is on `<html>` itself (live site, 2026-11-23) | Restyle colors don't apply. |
 | Layout | `[data-testid="root"] > div` (the grid), `#global-nav-bar`, `#Desktop_LeftSidebar_Id`, `#main-view`, `#lyrics-cinema`, `[data-testid="now-playing-bar"]`; older `Root__` classes kept for the desktop client | Restyle panels and the Android phone layout break. Checked on the live site by CI's emulator test. |
+| Player bar (no test ids) | The `footer`/`aside` around `control-button-playpause`; its track area is the part with the cover `img` | No heart in the bar, Like from the notification does nothing. |
+| Current song, last resort | `GET api.spotify.com/v1/me/player/currently-playing` with the page's own token, once per song change | Same as above. |
+| Home shelves | Top-level `section`s in `#main-view`, named by `aria-label` or heading; "New release from…" and "Promoted"/"Sponsored" text get one shared name each | A shelf can't be switched off. |
 | Phone player bar | `[data-testid="now-playing-widget"]` and `[data-testid="player-controls"]`; their common parent is the row | Bar keeps its desktop layout (cramped). Not seen live yet (needs a signed-in account). |
 | Nav home button | `#global-nav-bar [data-testid="home-button"]` (the Library button copies its classes) | No Library button on phones. |
 | Sign-in check (diagnostics) | `[data-testid="login-button"]` | "Signed in" reads wrong. |
