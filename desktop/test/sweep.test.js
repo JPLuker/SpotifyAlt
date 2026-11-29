@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
+const windows = [];
+test.after(() => windows.forEach((w) => w.close()));
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'heartline.js'), 'utf8');
 const A = 'spotify:track:AAAAAAAAAAAAAAAAAAAAAA';
@@ -16,6 +18,7 @@ function setup(html, { library = {}, nowPlayingApi = null, title = null, platfor
     url: 'https://open.spotify.com/', runScripts: 'outside-only',
   });
   const w = dom.window;
+  windows.push(w);
   if (platform) w.__HEARTLINE_PLATFORM__ = platform;
   if (title) Object.defineProperty(w.navigator, 'mediaSession', { value: { metadata: { title, artist: 'x', album: 'y', artwork: [] }, playbackState: 'playing' } });
   const calls = [];
@@ -132,7 +135,7 @@ test('Home shelves: bad stored value falls back to the defaults', async () => {
   dom.window.localStorage.setItem('heartline.settings', JSON.stringify({ hiddenShelves: 'nope' }));
   dom.window.fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: {} }) });
   dom.window.eval(SCRIPT);
-  assert.deepEqual([...dom.window.__heartline.settings().hiddenShelves], ['New release from…', 'Promoted']);
+  assert.deepEqual([...dom.window.__heartline.settings().hiddenShelves], ['New release from…', 'Promoted', 'Big recommendation cards']);
 });
 
 test('diagnostics name the current track and outline the bar', async () => {

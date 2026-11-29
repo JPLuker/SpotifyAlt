@@ -14,7 +14,7 @@ const ROWS = `
   <div data-testid="tracklist-row" id="r1"><a href="/track/AAAAAAAAAAAAAAAAAAAAAA">A</a><span><button aria-label="Add to playlist"></button></span></div>
   <div data-testid="tracklist-row" id="r2"><a href="/track/BBBBBBBBBBBBBBBBBBBBBB">B</a><span><button aria-label="Add to Liked Songs"></button></span></div>`;
 
-function setup({ library = { [A]: true, [B]: false }, fail = false, storage = {} } = {}) {
+function setup({ library = { [A]: true, [B]: false }, fail = false, storage = {}, webApi = 'fail' } = {}) {
   const dom = new JSDOM(`<!doctype html><html><head></head><body>${ROWS}</body></html>`, {
     url: 'https://open.spotify.com/playlist/test',
     runScripts: 'outside-only',
@@ -25,6 +25,16 @@ function setup({ library = { [A]: true, [B]: false }, fail = false, storage = {}
   const calls = [];
   const failOps = new Set();
   w.fetch = async (url, init) => {
+    if (String(url).startsWith('https://api.spotify.com/v1/me/library')) {
+      // Spotify's public Web API, the fallback when the page's own query fails.
+      const u = new URL(url);
+      const uris = (u.searchParams.get('uris') || '').split(',').filter(Boolean);
+      calls.push({ url, op: `webapi-${init.method || 'GET'}`, uris, headers: init.headers });
+      if (webApi === 'fail') return { ok: false, status: 500, json: async () => ({}) };
+      if (u.pathname.endsWith('/contains')) return { ok: true, status: 200, json: async () => uris.map((x) => lib.get(x) === true) };
+      uris.forEach((x) => lib.set(x, init.method === 'PUT'));
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
     const body = JSON.parse(init.body);
     const uris = (body.variables && body.variables.uris) || [];
     calls.push({ url, op: body.operationName, hash: body.extensions?.persistedQuery?.sha256Hash, uris, headers: init.headers });
@@ -104,7 +114,7 @@ test('a failed save puts the heart back the way it was', async () => {
   await tick();
   assert.equal(ctx.lib.get(B), false);
   assert.equal(ctx.d.querySelector('#r2 .hl-heart').getAttribute('aria-pressed'), 'false');
-  assert.equal(ctx.w.__heartline.status().lastError, 'http-500');
+  assert.equal(ctx.w.__heartline.status().lastError, 'webapi-http-500');
 });
 
 test('lookup failure: keeps Spotify\'s button and does not retry in a loop', async () => {
@@ -115,7 +125,22 @@ test('lookup failure: keeps Spotify\'s button and does not retry in a loop', asy
   assert.equal(d.querySelectorAll('.hl-native-hidden').length, 0);
   const lookups = calls.filter((c) => c.op === 'areEntitiesInLibrary');
   assert.equal(lookups.length, 1, `expected one lookup, got ${lookups.length}`);
-  assert.match(w.__heartline.status().text, /lookup failed \(http-500\)/);
+  assert.match(w.__heartline.status().text, /lookup failed \(webapi-http-500\)/);
+});
+
+test('page query fails: the public Web API answers instead (lookup and save)', async () => {
+  const ctx = setup({ webApi: 'ok' });
+  ctx.failOps.add('areEntitiesInLibrary');
+  ctx.failOps.add('addToLibrary');
+  await pageSignsIn(ctx.w);
+  await tick(200);
+  assert.equal(ctx.d.querySelector('#r1 .hl-heart').getAttribute('aria-pressed'), 'true');
+  assert.ok(ctx.calls.some((c) => c.op === 'webapi-GET' && c.uris.includes(A)));
+  ctx.d.querySelector('#r2 .hl-heart').click();
+  await tick();
+  assert.equal(ctx.lib.get(B), true);
+  assert.ok(ctx.calls.some((c) => c.op === 'webapi-PUT' && c.uris[0] === B));
+  assert.equal(ctx.d.querySelector('#r2 .hl-heart').getAttribute('aria-pressed'), 'true');
 });
 
 test('learns the query hash from the page\'s own request', async () => {

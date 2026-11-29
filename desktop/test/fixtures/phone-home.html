@@ -1,0 +1,145 @@
+<!doctype html>
+<!--
+  Spotify's signed-in Home as the Android app sees it (desktop markup, phone width), cut down
+  to the parts Heartline's phone layout touches: filter chips, a shortcut grid, shelves with
+  "Show all", a single big recommendation card, the site footer and the player bar.
+  Used by desktop/test/phone-player.test.js. Served over http from the repo root and opened at
+  412 px wide with ?android, it previews the phone layout (desktop/scripts/phone-preview.sh).
+-->
+<html class="encore-dark-theme">
+<head>
+<meta charset="utf-8">
+<title>Spotify – Web Player</title>
+<style>
+  /* Just enough of Spotify's desktop styles to show what the phone layout overrides. */
+  body { margin: 0; background: #000; color: #fff; font: 14px/1.4 system-ui, sans-serif; }
+  .shell { display: grid; grid-template-areas: "nav nav nav" "left main right" "bar bar bar"; grid-template-columns: 280px 1fr 0; grid-template-rows: 64px 1fr 72px; height: 100vh; min-width: 812px; gap: 8px; padding: 0 8px; }
+  #global-nav-bar { grid-area: nav; display: flex; align-items: center; justify-content: space-between; }
+  #global-nav-bar > div { display: flex; gap: 8px; align-items: center; }
+  .nb { width: 48px; height: 48px; border-radius: 50%; background: #1f1f1f; border: 0; color: #fff; }
+  #Desktop_LeftSidebar_Id { grid-area: left; background: #121212; }
+  #main-view { grid-area: main; background: #121212; overflow: auto; border-radius: 8px; --content-spacing: 24px; }
+  .sticky { position: sticky; top: 0; z-index: 2; background: #1a1a1a; padding: 12px var(--content-spacing); display: flex; gap: 8px; }
+  .chip { border-radius: 16px; padding: 4px 12px; background: #2a2a2a; border: 0; color: #fff; }
+  .content { padding: 0 var(--content-spacing); }
+  .shortcuts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 16px 0; }
+  .shortcuts a { display: flex; gap: 8px; align-items: center; background: #2a2a2a; color: #fff; text-decoration: none; border-radius: 4px; overflow: hidden; }
+  .shortcuts img { width: 48px; height: 48px; }
+  section { margin: 24px 0; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; }
+  .head h2 { margin: 0; font-size: 24px; }
+  .head a { color: #b3b3b3; text-decoration: none; }
+  .grid { display: grid; grid-template-columns: repeat(var(--column-count, 5), minmax(0, 1fr)); gap: 24px; }
+  .card { padding: 12px; border-radius: 6px; }
+  .card img { width: 100%; aspect-ratio: 1; border-radius: 4px; display: block; }
+  .card a { color: #fff; text-decoration: none; display: block; margin-top: 8px; font-weight: 700; }
+  .card p { color: #b3b3b3; margin: 4px 0 0; }
+  .big { border-radius: 8px; overflow: hidden; position: relative; height: 380px; background: linear-gradient(#555, #222); }
+  .big img { width: 160px; height: 160px; margin: 40px; }
+  footer.site { display: flex; gap: 40px; padding: 40px var(--content-spacing); color: #b3b3b3; }
+  footer.site a { color: #b3b3b3; display: block; }
+  [data-testid="now-playing-bar"] { grid-area: bar; }
+  .np { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+  .np-left { display: flex; gap: 12px; align-items: center; width: 30%; min-width: 180px; }
+  .np-left img { width: 56px; height: 56px; }
+  .np-center { display: flex; flex-direction: column; align-items: center; width: 40%; }
+  .np-center .btns { display: flex; gap: 16px; }
+  .np-right { width: 30%; text-align: right; }
+</style>
+<link rel="stylesheet" href="../../../extension/heartline.css">
+</head>
+<body>
+<div id="main">
+<div class="Root" data-testid="root"><div class="shell">
+  <div id="global-nav-bar">
+    <div><button class="nb e-button" data-testid="home-button" aria-label="Home">H</button><button class="nb e-button" aria-label="Search">S</button></div>
+    <div><a href="/premium">Explore Premium</a><button class="nb e-button" aria-label="What's New">N</button><button class="nb e-button" aria-label="Joseph">J</button></div>
+  </div>
+  <div id="Desktop_LeftSidebar_Id"><nav>Your Library</nav></div>
+  <div id="main-view"><div class="main-view-container__scroll-node">
+    <div class="sticky"><button class="chip" role="checkbox" aria-checked="true">All</button><button class="chip" role="checkbox">Music</button><button class="chip" role="checkbox">Podcasts</button><button class="chip" role="checkbox">Audiobooks</button></div>
+    <div class="content" id="home-sections">
+      <div class="shortcuts" id="shortcuts">
+        <a href="/playlist/s1"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23a34'/%3E%3C/svg%3E">I Love Rock 'N Roll</a>
+        <a href="/playlist/s2"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%2334a'/%3E%3C/svg%3E">DeepDive · J. Cole</a>
+        <a href="/playlist/s3"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%234a3'/%3E%3C/svg%3E">Learn to Fly Radio</a>
+        <a href="/playlist/s4"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23a3a'/%3E%3C/svg%3E">Nirvana Radio</a>
+      </div>
+      <section id="made-for" aria-label="Made For Joseph">
+        <div class="head"><div><span>Made For</span><h2>Joseph</h2></div><a href="/section/made-for">Show all</a></div>
+        <div class="grid" id="made-for-row">
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23666'/%3E%3C/svg%3E"><a href="/playlist/d1">Daily Mix 1</a><p>MOTHICA, KiNG MALA and more</p></div>
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23866'/%3E%3C/svg%3E"><a href="/playlist/d2">Daily Mix 2</a><p>Winona Fighter, The Beaches</p></div>
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23686'/%3E%3C/svg%3E"><a href="/playlist/d3">Daily Mix 3</a><p>Sueco, blink-182</p></div>
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23668'/%3E%3C/svg%3E"><a href="/playlist/d4">Daily Mix 4</a><p>Rock</p></div>
+        </div>
+      </section>
+      <section id="big" aria-label="Made for you">
+        <p>Made for you</p>
+        <div class="big"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23c9f'/%3E%3C/svg%3E"><a href="/playlist/radio1">Jack Kays Radio</a><span>Playlist • Spotify</span></div>
+      </section>
+      <section id="playlists" aria-label="Your playlists">
+        <div class="head"><h2>Your playlists</h2><a href="/section/yours">Show all</a></div>
+        <div class="grid">
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23444'/%3E%3C/svg%3E"><a href="/playlist/p1">DeepDive · Pop Smoke</a><p>New-to-you tracks</p></div>
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23544'/%3E%3C/svg%3E"><a href="/playlist/p2">DeepDive · IDK</a><p>New-to-you tracks</p></div>
+          <div class="card"><img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23454'/%3E%3C/svg%3E"><a href="/playlist/p3">DeepDive · Kendrick Lamar</a><p>New-to-you tracks</p></div>
+        </div>
+      </section>
+    </div>
+    <footer class="site" id="site-footer">
+      <div><p>Company</p><a href="https://www.spotify.com/us/about-us/contact/">About</a><a href="https://www.spotify.com/us/jobs/">Jobs</a></div>
+      <div><p>Useful links</p><a href="https://support.spotify.com/">Support</a></div>
+      <div><a href="https://instagram.com/spotify">Instagram</a><a href="https://twitter.com/spotify">Twitter</a><a href="https://www.facebook.com/Spotify">Facebook</a></div>
+      <p>© 2026 Spotify AB</p>
+    </footer>
+  </div></div>
+  <aside data-testid="now-playing-bar"><div class="np">
+    <div class="np-left" data-testid="now-playing-widget">
+      <img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%23a73'/%3E%3C/svg%3E">
+      <div><a data-testid="context-link" href="/album/UGLY?highlight=spotify:track:AAAAAAAAAAAAAAAAAAAAAA">Ugly</a><br><a href="/artist/BUBBA">Bubba Sparxxx</a></div>
+      <button aria-label="Add to Liked Songs"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8.75 4.5v2.75h2.75v1.5H8.75v2.75h-1.5V8.75H4.5v-1.5h2.75V4.5z"/></svg></button>
+    </div>
+    <div class="np-center" data-testid="player-controls">
+      <div class="btns">
+        <button data-testid="control-button-shuffle" aria-label="Enable shuffle" aria-checked="false">sh</button>
+        <button data-testid="control-button-skip-back" aria-label="Previous">prev</button>
+        <button data-testid="control-button-playpause" aria-label="Pause">pause</button>
+        <button data-testid="control-button-skip-forward" aria-label="Next">next</button>
+        <button data-testid="control-button-repeat" aria-label="Enable repeat" aria-checked="false">rp</button>
+      </div>
+      <div data-testid="playback-progressbar"><span data-testid="playback-position">1:14</span><input type="range" min="0" max="255" value="73" aria-label="Change progress"><span data-testid="playback-duration">4:25</span></div>
+    </div>
+    <div class="np-right">volume</div>
+  </div></aside>
+</div></div>
+</div>
+<script>
+  // Preview in a browser: ?android runs the page script as the Android app does.
+  if (typeof location !== 'undefined' && /[?&]android\b/.test(location.search)) {
+    const sheet = location.hash === '#sheet';
+    const src = new URL('../../../extension/heartline.js', location.href).href;
+    history.replaceState(null, '', '/'); // Home
+
+    window.__HEARTLINE_APP__ = true;
+    window.__HEARTLINE_PLATFORM__ = 'android';
+    window.fetch = async (url, init) => {
+      const u = String(url);
+      if (u.includes('pathfinder')) {
+        const body = JSON.parse((init && init.body) || '{}');
+        const uris = (body.variables && body.variables.uris) || [];
+        return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved: true } })) } }) };
+      }
+      return { ok: true, status: 204, json: async () => null };
+    };
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => {
+      if (sheet) setTimeout(() => document.querySelector('.hl-mini-open') && document.querySelector('.hl-mini-open').click(), 300);
+      return window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: '{}' });
+    };
+    document.body.appendChild(s);
+  }
+</script>
+</body>
+</html>

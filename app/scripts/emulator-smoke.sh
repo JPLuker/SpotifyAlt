@@ -82,7 +82,7 @@ for k in sorted(d):
 problems = []
 if not d.get("cssLoaded"): problems.append("Heartline CSS not loaded")
 if (d.get("innerWidth") or 9999) > 500: problems.append(f"page is {d.get('innerWidth')} px wide, should be about the screen width")
-if d.get("mainBg") not in ("rgb(25, 25, 24)", None): problems.append(f"restyle not on the main view ({d.get('mainBg')})")
+if d.get("mainBg") not in ("rgb(25, 25, 24)", "rgb(17, 17, 16)", None): problems.append(f"restyle not on the main view ({d.get('mainBg')})")
 # Nav must sit fully above the page: nav top + height <= main top.
 boxes = d.get("navBoxes") or []
 try:

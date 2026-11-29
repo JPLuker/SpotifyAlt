@@ -427,12 +427,15 @@ html.hl-qp ::-webkit-scrollbar-thumb:hover {
   background-color: var(--hl-border-strong);
 }
 
-/* Phone layout (Android, "Fit to phone width") ---------------------------- */
-/* Slots come from layoutPhone() in heartline.js: nav, main, bar, library, side, overlay. */
+/* Phone layout (Android, "Phone layout" in settings) ---------------------- */
+/* layoutPhone() in heartline.js marks Spotify's grid: nav, main, bar, library, side,
+   overlay. The page sits between the nav and Heartline's own player (renderPlayer). */
 
+/* 6a. Shell: one column, nav on top, the page, the player at the bottom. */
 html.hl-phone {
   --left-sidebar-width: 100vw !important;
   --panel-gap: 0px !important;
+  --hl-pad: 16px;
 }
 
 html.hl-phone,
@@ -445,9 +448,9 @@ html.hl-phone [data-testid='root'] {
 }
 
 html.hl-phone [data-hl-shell] {
+  position: relative !important;
   display: flex !important;
   flex-direction: column !important;
-  /* If Spotify's grid still wins, these rows give the same order. */
   grid-template-areas: none !important;
   grid-template-columns: 100% !important;
   grid-template-rows: auto minmax(0, 1fr) auto !important;
@@ -456,75 +459,7 @@ html.hl-phone [data-hl-shell] {
   height: 100dvh !important;
   padding: 0 !important;
   gap: 0 !important;
-}
-
-html.hl-phone [data-hl-slot='nav'] {
-  order: 0;
-  grid-area: auto !important;
-  grid-column: 1 / -1 !important;
-  grid-row: 1 !important;
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  height: auto !important;
-  min-height: 64px;
-  box-sizing: border-box;
-  padding-block: 8px !important;
-  /* Spotify pulls the nav up 8 px and the page up under it; on a phone that hid the buttons. */
-  margin: 0 !important;
-  overflow: visible !important;
-  position: relative !important;
-  z-index: 2;
-}
-
-/* Spotify's nav rows have a fixed desktop height; with larger display sizes the buttons
-   are taller than that and got cut off. Let the rows grow with their buttons. */
-html.hl-phone [data-hl-slot='nav'] > *,
-html.hl-phone [data-hl-slot='nav'] > * > * {
-  height: auto !important;
-  max-height: none !important;
-  overflow: visible !important;
-  align-items: center;
-}
-
-/* The page is pinned between the nav and the player bar (heights measured by layoutPhone),
-   because Spotify's own styles shift it up under the nav. */
-html.hl-phone [data-hl-shell] {
-  position: relative !important;
-}
-
-html.hl-phone [data-hl-slot='main'] {
-  order: 1;
-  grid-area: auto !important;
-  position: absolute !important;
-  z-index: 1;
-  top: var(--hl-nav-h, 88px) !important;
-  bottom: var(--hl-bar-h, 0px) !important;
-  left: 0 !important;
-  right: 0 !important;
-  transform: none !important;
-  translate: none !important;
-  flex: 1 1 auto !important;
-  min-height: 0 !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
-}
-
-html.hl-phone [data-hl-slot='bar'] {
-  order: 2;
-  margin-top: auto !important;
-  grid-area: auto !important;
-  grid-column: 1 / -1 !important;
-  grid-row: 3 !important;
-  flex: 0 0 auto !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  height: auto !important;
-  box-sizing: border-box;
-  padding: 4px 8px calc(8px + env(safe-area-inset-bottom)) !important;
+  background: var(--hl-canvas);
 }
 
 html.hl-phone [data-hl-slot='side'],
@@ -532,12 +467,54 @@ html.hl-phone [data-hl-slot='library'] {
   display: none !important;
 }
 
-/* The nav row has room for the essentials only: app download, sign-up and Premium go. */
-html.hl-phone #global-nav-bar a[href*='/download'],
-html.hl-phone #global-nav-bar a[href*='/premium'],
-html.hl-phone #global-nav-bar [data-testid='signup-button'],
-html.hl-phone #global-nav-bar [data-testid='upgrade-button'] {
-  display: none !important;
+/* The page: pinned between the nav and the player, because Spotify's own styles shift it
+   up under the nav. Heights come from layoutPhone() and renderPlayer(). */
+html.hl-phone [data-hl-slot='main'] {
+  order: 1;
+  grid-area: auto !important;
+  position: absolute !important;
+  z-index: 1;
+  top: var(--hl-nav-h, 56px) !important;
+  bottom: var(--hl-bar-h, 0px) !important;
+  left: 0 !important;
+  right: 0 !important;
+  transform: none !important;
+  translate: none !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  background: var(--hl-canvas) !important;
+}
+
+/* 6b. Top bar: Home, Library, Search on the left, notifications and profile on the right. */
+html.hl-phone [data-hl-slot='nav'] {
+  order: 0;
+  grid-area: auto !important;
+  grid-column: 1 / -1 !important;
+  grid-row: 1 !important;
+  flex: 0 0 auto !important;
+  position: relative !important;
+  z-index: 2;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 56px;
+  box-sizing: border-box;
+  margin: 0 !important;
+  padding: 6px 12px !important;
+  overflow: visible !important;
+  background: var(--hl-canvas) !important;
+}
+
+/* Spotify's nav rows have a fixed desktop height; let them grow with their buttons. */
+html.hl-phone [data-hl-slot='nav'] > *,
+html.hl-phone [data-hl-slot='nav'] > * > * {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  align-items: center;
 }
 
 html.hl-phone #global-nav-bar,
@@ -550,21 +527,38 @@ html.hl-phone #global-nav-bar > * {
   flex-shrink: 1 !important;
 }
 
-/* Long text in the bottom bar wraps instead of running off the screen. */
-html.hl-phone [data-hl-slot='bar'] {
-  overflow: hidden !important;
+html.hl-phone #global-nav-bar :is(button, a)[class*='button'],
+html.hl-phone #hl-library-button {
+  min-width: 44px !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  padding-block: 0 !important;
 }
 
-html.hl-phone [data-hl-slot='bar'] :is(p, span, a, div) {
-  min-width: 0;
-  overflow-wrap: anywhere;
+html.hl-phone #global-nav-bar :is(button, a) svg {
+  width: 20px !important;
+  height: 20px !important;
 }
 
+/* No room on a phone: app download, sign-up, Premium, Friend Activity, the logo (a
+   second Home button). */
+html.hl-phone #global-nav-bar a[href*='/download'],
+html.hl-phone #global-nav-bar a[href*='/premium'],
+html.hl-phone #global-nav-bar [data-testid='signup-button'],
+html.hl-phone #global-nav-bar [data-testid='upgrade-button'],
+html.hl-phone #global-nav-bar button[aria-label='Friend Activity'],
+html.hl-phone #global-nav-bar [data-testid='friend-activity-button'],
+html.hl-phone #global-nav-bar a:has(> svg[class*='logo']),
+html.hl-phone #global-nav-bar a:has(svg[class*='logo']):not(:has(button)) {
+  display: none !important;
+}
+
+/* Library: a full-screen panel from the nav button. */
 html.hl-phone.hl-library-open [data-hl-slot='library'] {
   display: block !important;
   position: fixed !important;
   z-index: 50;
-  top: var(--hl-nav-h, 64px);
+  top: var(--hl-nav-h, 56px);
   bottom: var(--hl-bar-h, 0px);
   left: 0;
   right: 0;
@@ -584,26 +578,467 @@ html.hl-phone #hl-library-button[aria-expanded='true'] {
   background-color: var(--hl-surface-3) !important;
 }
 
-/* Player bar: track on top, controls below, volume and device extras hidden. */
+/* 6c. Pages: phone margins, shelves that scroll sideways. */
+html.hl-phone #main-view,
+html.hl-phone #main-view * {
+  --content-spacing: var(--hl-pad) !important;
+}
+
+/* Touch screens scroll with a finger; no overlay scrollbars. */
+html.hl-phone .os-scrollbar {
+  display: none !important;
+}
+
+/* A shelf's cards: one row, swiped sideways, each card a fixed phone size. */
+html.hl-phone [data-hl-row] {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  grid-template-columns: none !important;
+  grid-auto-flow: column !important;
+  gap: 12px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--hl-pad);
+  scrollbar-width: none;
+  margin-inline: calc(-1 * var(--hl-pad)) !important;
+  padding-inline: var(--hl-pad) !important;
+  width: auto !important;
+  max-width: none !important;
+}
+
+html.hl-phone [data-hl-row]::-webkit-scrollbar {
+  display: none;
+}
+
+html.hl-phone [data-hl-row] > * {
+  box-sizing: border-box !important;
+  flex: 0 0 min(40vw, 168px) !important;
+  width: min(40vw, 168px) !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  scroll-snap-align: start;
+}
+
+/* Spotify's desktop arrows beside a shelf: you swipe instead. */
+html.hl-phone [data-hl-shelf] button[aria-label='Go back'],
+html.hl-phone [data-hl-shelf] button[aria-label='Go forward'] {
+  display: none !important;
+}
+
+/* 6d. Spotify's own player bar. With Heartline's player on it moves out of sight but keeps
+   working: Heartline's buttons press Spotify's. Signed out, Spotify's bar shows as is. */
+html.hl-phone.hl-mini-on [data-hl-slot='bar'] {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  transform: translateY(-300vh) !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+html.hl-phone [data-hl-slot='bar'] {
+  order: 2;
+  margin-top: auto !important;
+  grid-area: auto !important;
+  grid-column: 1 / -1 !important;
+  grid-row: 3 !important;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  box-sizing: border-box;
+  padding: 4px 8px 8px !important;
+  overflow: hidden !important;
+}
+
+html.hl-phone [data-hl-slot='bar'] * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
+
 html.hl-phone [data-hl-np-row] {
   display: flex !important;
   flex-direction: column !important;
   align-items: stretch !important;
   gap: 4px;
   width: 100% !important;
-  min-width: 0 !important;
   height: auto !important;
 }
 
 html.hl-phone [data-hl-np='track'],
 html.hl-phone [data-hl-np='controls'] {
   width: 100% !important;
-  max-width: none !important;
-  min-width: 0 !important;
 }
 
 html.hl-phone [data-hl-np='extra'] {
   display: none !important;
+}
+
+/* 6e. Heartline's player: a mini player at the bottom, a full sheet on tap. */
+#hl-mini,
+#hl-sheet {
+  display: none;
+}
+
+html.hl-mini-on #hl-mini {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: fixed;
+  z-index: 40;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  height: 64px;
+  box-sizing: border-box;
+  padding: 0 4px 0 8px;
+  border-radius: 12px;
+  background: var(--hl-surface-2);
+  box-shadow: var(--hl-shadow-1);
+  color: var(--hl-text);
+  font: 400 14px/20px var(--hl-font);
+  overflow: hidden;
+}
+
+.hl-mini-line {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--hl-surface-3);
+  overflow: hidden;
+}
+
+.hl-mini-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--hl-text);
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.hl-mini-open,
+.hl-sheet-text {
+  appearance: none;
+  border: 0;
+  background: none;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hl-mini-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 8px;
+}
+
+.hl-art {
+  display: block;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--hl-surface-3);
+}
+
+.hl-mini-text,
+.hl-sheet-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hl-title,
+.hl-artist {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hl-title {
+  font-weight: 600;
+  color: var(--hl-text);
+}
+
+.hl-artist {
+  color: var(--hl-text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.hl-pbtn {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--hl-text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hl-pbtn[hidden] {
+  display: none;
+}
+
+.hl-pbtn svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.hl-pbtn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.hl-pbtn:focus-visible,
+.hl-mini-open:focus-visible,
+.hl-sheet-text:focus-visible {
+  outline: 2px solid var(--hl-focus);
+  outline-offset: 2px;
+}
+
+.hl-pbtn:active:not(:disabled) svg {
+  transform: scale(0.9);
+}
+
+/* The heart: outline when not in Liked Songs, filled ink when it is. */
+.hl-pbtn-heart path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.hl-pbtn-heart[aria-pressed='false'] {
+  color: var(--hl-text-2);
+}
+
+.hl-pbtn-heart[aria-pressed='true'] path {
+  fill: currentColor;
+}
+
+/* Shuffle and repeat: dim when off, ink with a dot when on. */
+.hl-pbtn-toggle[aria-pressed='false'] {
+  color: var(--hl-text-3);
+}
+
+.hl-pbtn-toggle[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.hl-pbtn-one::before {
+  content: '1';
+  position: absolute;
+  top: 9px;
+  right: 7px;
+  font: 700 9px/1 var(--hl-font);
+}
+
+html.hl-mini-on #hl-sheet:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 8px 24px 24px;
+  overflow-y: auto;
+  background: var(--hl-canvas);
+  color: var(--hl-text);
+  font: 400 14px/20px var(--hl-font);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.hl-mini-on #hl-sheet:not([hidden]) {
+    animation: hl-sheet-in var(--hl-t-slow) var(--hl-ease);
+  }
+}
+
+@keyframes hl-sheet-in {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+.hl-sheet-head {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+  margin-inline: -12px;
+  color: var(--hl-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.hl-sheet-art {
+  width: 100%;
+  max-width: min(100%, 50vh);
+  height: auto;
+  aspect-ratio: 1;
+  margin: auto auto 4px; /* with the controls' bottom margin: centred below the header */
+  border-radius: 12px;
+  box-shadow: var(--hl-shadow-2);
+}
+
+.hl-sheet-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hl-sheet-text {
+  flex: 1 1 auto;
+}
+
+.hl-sheet-text .hl-title {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.hl-sheet-text .hl-artist {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.hl-seek {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hl-seek input[type='range'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.hl-seek input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hl-surface-3);
+}
+
+.hl-seek input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hl-text);
+}
+
+.hl-seek input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--hl-text);
+}
+
+.hl-seek input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--hl-text) var(--hl-fill, 0%), var(--hl-surface-3) var(--hl-fill, 0%));
+}
+
+.hl-seek input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--hl-text);
+}
+
+.hl-seek input[type='range']:disabled {
+  cursor: default;
+}
+
+.hl-seek input[type='range']:disabled::-moz-range-thumb {
+  visibility: hidden;
+}
+
+.hl-seek input[type='range']:disabled::-webkit-slider-thumb {
+  visibility: hidden;
+}
+
+.hl-seek input[type='range']:focus-visible {
+  outline: 2px solid var(--hl-focus);
+  outline-offset: 2px;
+}
+
+.hl-times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--hl-text-3);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hl-sheet-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -8px auto;
+}
+
+.hl-pbtn-big {
+  width: 64px;
+  height: 64px;
+  background: var(--hl-accent);
+  color: var(--hl-on-accent);
+}
+
+.hl-pbtn-big svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* 6f. Settings panel on a phone: a full-width sheet. */
+html.hl-phone .hl-panel {
+  width: calc(100vw - 16px);
+  max-height: calc(100dvh - 32px);
+  padding: 16px;
 }
 
 /* Home shelves turned off in settings. */
@@ -611,88 +1046,9 @@ html.hl-phone [data-hl-np='extra'] {
   display: none !important;
 }
 
-/* Website leftovers: the site footer (company, social and legal links). */
+/* Website leftovers: the site footer; on a phone, Home's filter chips (see markBloat). */
 [data-hl-bloat] {
   display: none !important;
-}
-
-/* Phone sweep ----------------------------------------------------------------- */
-
-/* A compact top bar: 40 px round buttons (still above the 24 px floor), less padding. */
-html.hl-phone [data-hl-slot='nav'] {
-  padding-block: 4px !important;
-  min-height: 52px;
-}
-
-html.hl-phone #global-nav-bar :is(button, a)[class*='button'],
-html.hl-phone #hl-library-button {
-  min-width: 40px !important;
-  min-height: 40px !important;
-  height: 40px !important;
-  padding-block: 0 !important;
-}
-
-html.hl-phone #global-nav-bar :is(button, a) svg {
-  width: 20px !important;
-  height: 20px !important;
-}
-
-/* No overlay scrollbars on a touch screen; you scroll with your finger. */
-html.hl-phone .os-scrollbar {
-  display: none !important;
-}
-
-/* The Spotify logo in the nav is a second Home button. */
-html.hl-phone #global-nav-bar a:has(> svg[class*='logo']),
-html.hl-phone #global-nav-bar a:has(svg[class*='logo']):not(:has(button)) {
-  display: none !important;
-}
-
-/* Player bar on a phone: nothing may be wider than the screen. */
-html.hl-phone [data-hl-slot='bar'] *,
-html.hl-phone [data-hl-np-row] * {
-  min-width: 0 !important;
-  max-width: 100% !important;
-  box-sizing: border-box;
-}
-
-html.hl-phone [data-hl-np='controls'] {
-  overflow: hidden !important;
-  padding-inline: 8px !important;
-}
-
-html.hl-phone [data-hl-np='controls'] > *,
-html.hl-phone [data-hl-np='controls'] > * > * {
-  width: 100% !important;
-  justify-content: space-between !important;
-}
-
-/* Friend Activity opens a side panel that has no room on a phone. */
-html.hl-phone #global-nav-bar button[aria-label='Friend Activity'],
-html.hl-phone #global-nav-bar [data-testid='friend-activity-button'] {
-  display: none !important;
-}
-
-/* Player bar: big enough to hit, small enough to leave the page room. */
-html.hl-phone [data-hl-np='track'] {
-  display: flex !important;
-  align-items: center;
-  gap: 12px;
-}
-
-html.hl-phone [data-hl-np='track'] img {
-  width: 48px !important;
-  height: 48px !important;
-  border-radius: 6px;
-}
-
-html.hl-phone [data-hl-np='controls'] {
-  justify-content: center;
-}
-
-html.hl-phone [data-hl-np='controls'] button {
-  min-width: 44px;
-  min-height: 44px;
 }
 
 /* Touch screens have no hover: empty hearts stay visible (DESIGN.md B10). */

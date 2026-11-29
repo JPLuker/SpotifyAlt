@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2] — 2026-11-29
+### Changed
+- Shared page script update for the Android phone redesign (Heartline's own player, phone Home). Desktop gets these too:
+  - single big recommendation cards on Home are a shelf switch, hidden by default;
+  - the heart lookup falls back to Spotify's public Web API.
+### Fixed
+- Pages without shelves (Settings) no longer go blank: the footer clean-up only takes boxes that hold nothing but footer links.
+
 ## [0.3.1] — 2026-11-29
 ### Changed
 - Home shelves are found by their "Show all" / "New release from" header text instead of `section` markup, so the switches work on Spotify's live pages.

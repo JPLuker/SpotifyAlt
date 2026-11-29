@@ -5,6 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
+const windows = [];
+test.after(() => windows.forEach((w) => w.close()));
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'heartline.js'), 'utf8');
 const tick = (ms = 80) => new Promise((r) => setTimeout(r, ms));
@@ -27,6 +29,7 @@ const PAGE = `<!doctype html><html class="encore-dark-theme"><head></head><body>
 function setup(platform) {
   const dom = new JSDOM(PAGE, { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
   const w = dom.window;
+  windows.push(w);
   if (platform) w.__HEARTLINE_PLATFORM__ = platform;
   w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: {} }) });
   w.eval(SCRIPT);
@@ -115,6 +118,7 @@ test('Android: a panel with content is hidden and stays hidden across rescans', 
     const dom = new JSDOM(PAGE.replace('<div class="rr3AwF0UoO45NOY__aIz"></div>', '<div class="panel"><p>Preview of Spotify</p></div>'), {
       url: 'https://open.spotify.com/', runScripts: 'outside-only',
     });
+    windows.push(dom.window);
     dom.window.__HEARTLINE_PLATFORM__ = 'android';
     dom.window.fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: {} }) });
     dom.window.eval(SCRIPT);
@@ -134,6 +138,7 @@ test('Android: player bar splits even without the player-controls test id', asyn
     url: 'https://open.spotify.com/', runScripts: 'outside-only',
   });
   const w = dom.window;
+  windows.push(w);
   w.__HEARTLINE_PLATFORM__ = 'android';
   w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: {} }) });
   w.eval(SCRIPT);
