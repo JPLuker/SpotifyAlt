@@ -73,12 +73,20 @@ function install({ app, session, protocol, partition, getWindow, sendCommand, ou
     })()`);
 
   getWindow().webContents.once('did-finish-load', async () => {
-    const result = { steps: {} };
+    const result = { steps: {}, screenshotErrors: [] };
+    // Screenshots are for people, not checks: GitHub's runners sometimes can't capture
+    // (UnknownVizError), and that must not fail the test.
+    const snap = async (name) => {
+      try {
+        fs.writeFileSync(path.join(outDir, name), (await getWindow().webContents.capturePage()).toPNG());
+      } catch (err) {
+        result.screenshotErrors.push(`${name}: ${String(err && err.message ? err.message : err)}`);
+      }
+    };
     try {
       await wait(1500);
       result.steps.initial = await inspect();
-      const shot = await getWindow().webContents.capturePage();
-      fs.writeFileSync(path.join(outDir, 'smoke-initial.png'), shot.toPNG());
+      await snap('smoke-initial.png');
       result.steps.restyleOn = await page(`(() => {
         const css = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
         return { main: css('#main-view', 'backgroundColor'), nav: css('#Desktop_LeftSidebar_Id', 'backgroundColor'),
@@ -87,7 +95,7 @@ function install({ app, session, protocol, partition, getWindow, sendCommand, ou
       })()`);
       await page(`window.__heartline.updateSettings({ restyle: false })`);
       await wait(200);
-      fs.writeFileSync(path.join(outDir, 'smoke-restyle-off.png'), (await getWindow().webContents.capturePage()).toPNG());
+      await snap('smoke-restyle-off.png');
       result.steps.restyleOff = await page(`getComputedStyle(document.querySelector('#main-view')).backgroundColor`);
       result.steps.diagText = await page(`window.__heartline.diagnosticText()`);
       await page(`window.__heartline.updateSettings({ restyle: true })`);
@@ -107,8 +115,7 @@ function install({ app, session, protocol, partition, getWindow, sendCommand, ou
       sendCommand('playpause');
       await wait(400);
       result.steps.afterControls = await inspect();
-      const shot2 = await getWindow().webContents.capturePage();
-      fs.writeFileSync(path.join(outDir, 'smoke-after.png'), shot2.toPNG());
+      await snap('smoke-after.png');
 
       sendCommand('open-settings');
       await wait(400);
@@ -117,7 +124,7 @@ function install({ app, session, protocol, partition, getWindow, sendCommand, ou
         return d ? { open: d.open, status: d.querySelector('.hl-status').textContent,
           switches: [...d.querySelectorAll('input[type=checkbox]')].map((i) => [i.dataset.key, i.checked]) } : null;
       })()`);
-      fs.writeFileSync(path.join(outDir, 'smoke-settings.png'), (await getWindow().webContents.capturePage()).toPNG());
+      await snap('smoke-settings.png');
 
       result.calls = calls;
       result.states = states;

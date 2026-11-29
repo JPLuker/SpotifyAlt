@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.3] — 2026-11-29
+### Changed
+- Shared page script update for Android: phone margins measured on the page, Heartline's player only once a track shows (no desktop change).
+### Fixed
+- The smoke test no longer fails when GitHub's runner can't take a screenshot (UnknownVizError); it warns instead.
+
 ## [0.3.2] — 2026-11-29
 ### Changed
 - Shared page script update for the Android phone redesign (Heartline's own player, phone Home). Desktop gets these too:

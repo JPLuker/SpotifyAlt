@@ -95,6 +95,23 @@ setTimeout(() => {
         mainBg: bg('#main-view'),
         navBg: bg('#global-nav-bar'),
         mainWidth: (document.getElementById('main-view') || { offsetWidth: null }).offsetWidth,
+        // Phone margins: where the first shelf's header text and first cover start (px).
+        shelfInset: (() => {
+          const shelf = document.querySelector('[data-hl-shelf]:not([data-hl-hidden])');
+          if (!shelf) return null;
+          const walker = document.createTreeWalker(shelf, NodeFilter.SHOW_TEXT);
+          let head = null;
+          for (let n = walker.nextNode(); n && head === null; n = walker.nextNode()) {
+            if (!n.nodeValue.trim()) continue;
+            const r = document.createRange();
+            r.selectNodeContents(n);
+            const rect = r.getBoundingClientRect();
+            if (rect.width) head = Math.round(rect.left);
+          }
+          const img = shelf.querySelector('[data-hl-row] > * img');
+          return { head, cover: img ? Math.round(img.getBoundingClientRect().left) : null };
+        })(),
+        miniOn: document.documentElement.classList.contains('hl-mini-on'),
         navBoxes: (() => {
           const nav = document.getElementById('global-nav-bar');
           if (!nav) return null;

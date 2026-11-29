@@ -179,3 +179,10 @@ test('signed out (no play button): no Heartline player, Spotify\'s bar stays', a
   assert.ok(!d.documentElement.classList.contains('hl-mini-on'));
   assert.ok(!d.getElementById('hl-mini') || !d.getElementById('hl-mini').isConnected);
 });
+
+test('signed out with a play button but no track: Spotify\'s bar stays', async () => {
+  const html = HOME.replace(/<a data-testid="context-link"[^>]*>Ugly<\/a><br><a href="\/artist\/BUBBA">Bubba Sparxxx<\/a>/, '');
+  const { d } = setup({ html });
+  await tick();
+  assert.ok(!d.documentElement.classList.contains('hl-mini-on'));
+});

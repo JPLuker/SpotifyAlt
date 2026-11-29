@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.2';
+  const VERSION = '0.3.3';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1153,10 +1153,58 @@
         if (row) rows.push([row, '']);
       }
     }
+    if (PHONE()) alignShelves(main, found, rows.map(([r]) => r));
     markOnly('data-hl-shelf', [...found]);
     markOnly('data-hl-hidden', [...found].filter(([, name]) => hidden.has(name)).map(([el]) => [el, '']));
     markOnly('data-hl-row', rows);
     if (learned) writeJson(SHELVES_SEEN_KEY, shelvesSeen);
+  }
+
+  /** Left edge of the first text in el, or null. */
+  function textLeft(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.nodeValue.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const rect = range.getBoundingClientRect();
+      if (rect.width > 0) return rect.left;
+    }
+    return null;
+  }
+
+  // Phone margins: Spotify insets its pages from styles we can't name reliably, so measure.
+  // The list of shelves moves so the first header starts 16 px in; each row of cards gets
+  // the padding that lines its first cover up with the header. Converges in one or two scans.
+  function alignShelves(main, found, rows) {
+    const mainRect = main.getBoundingClientRect();
+    if (!mainRect.width) return;
+    const want = mainRect.left + 16;
+    const shelves = [...found.keys()].filter((el) => !el.hasAttribute('data-hl-hidden') && el.getBoundingClientRect().width);
+    if (!shelves.length) return;
+    const counts = new Map();
+    for (const el of shelves) counts.set(el.parentElement, (counts.get(el.parentElement) || 0) + 1);
+    const list = [...counts].sort((x, y) => y[1] - x[1])[0][0];
+    if (list && list !== main) {
+      const left = textLeft(shelves.find((el) => el.parentElement === list));
+      if (left !== null && Math.abs(left - want) > 1) {
+        const old = parseFloat(list.style.getPropertyValue('--hl-shift')) || 0;
+        const shift = Math.max(-40, Math.min(80, old + (left - want)));
+        list.style.setProperty('--hl-shift', `${Math.round(shift)}px`);
+        if (!list.hasAttribute('data-hl-list')) list.setAttribute('data-hl-list', '');
+      }
+    }
+    for (const row of rows.slice(0, 40)) {
+      const shelf = row.closest('[data-hl-shelf]') || shelves.find((el) => el.contains(row));
+      const head = shelf ? textLeft(shelf) : null;
+      const img = row.firstElementChild && row.firstElementChild.querySelector('img');
+      if (head === null || !img) continue;
+      const imgLeft = img.getBoundingClientRect().left + row.scrollLeft;
+      if (Math.abs(imgLeft - head) <= 1) continue;
+      const old = parseFloat(row.style.getPropertyValue('--hl-row-pad'));
+      const pad = Math.max(0, Math.min(80, (Number.isFinite(old) ? old : 16) + (head - imgLeft)));
+      row.style.setProperty('--hl-row-pad', `${Math.round(pad)}px`);
+    }
   }
 
   // Website leftovers with no place in an app, marked for heartline.css:
@@ -1527,6 +1575,7 @@
   }
 
   let player = null; // { mini, sheet, parts }
+  let hadTrack = false;
 
   function buildPlayer() {
     const parts = {};
@@ -1651,7 +1700,13 @@
 
   function renderPlayer() {
     const root = document.documentElement;
-    const on = PHONE() && !!document.getElementById('main-view') && !!document.querySelector(SEL.playPause) && !!document.body;
+    const ready = PHONE() && !!document.getElementById('main-view') && !!document.querySelector(SEL.playPause) && !!document.body;
+    const st = ready ? readPlayer() : null;
+    // Take over from Spotify's bar once it shows a track (signed out it's a sign-up banner),
+    // and keep it while the play button is there so a song change doesn't flicker.
+    if (!ready) hadTrack = false;
+    else if (st.title) hadTrack = true;
+    const on = ready && hadTrack;
     if (root.classList.contains('hl-mini-on') !== on) root.classList.toggle('hl-mini-on', on);
     if (!on) {
       if (player) setSheetOpen(false);
@@ -1661,7 +1716,6 @@
     if (!player.mini.isConnected) document.body.append(player.mini);
     if (!player.sheet.isConnected) document.body.append(player.sheet);
     const p = player.parts;
-    const st = readPlayer();
     setText(p.miniTitle, st.title || 'Nothing playing');
     setText(p.miniArtist, st.artist);
     setText(p.sheetTitle, st.title || 'Nothing playing');

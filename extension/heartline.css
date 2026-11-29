@@ -600,10 +600,10 @@ html.hl-phone [data-hl-row] {
   overflow-y: hidden !important;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
-  scroll-padding-inline: var(--hl-pad);
+  scroll-padding-inline: var(--hl-row-pad, var(--hl-pad));
   scrollbar-width: none;
   margin-inline: calc(-1 * var(--hl-pad)) !important;
-  padding-inline: var(--hl-pad) !important;
+  padding-inline: var(--hl-row-pad, var(--hl-pad)) var(--hl-pad) !important;
   width: auto !important;
   max-width: none !important;
 }
@@ -619,6 +619,11 @@ html.hl-phone [data-hl-row] > * {
   min-width: 0 !important;
   max-width: none !important;
   scroll-snap-align: start;
+}
+
+/* The list of shelves, moved so headers start 16 px in (alignShelves measures it). */
+html.hl-phone [data-hl-list] {
+  margin-inline: calc(-1 * var(--hl-shift, 0px)) !important;
 }
 
 /* Spotify's desktop arrows beside a shelf: you swipe instead. */

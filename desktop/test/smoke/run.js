@@ -49,6 +49,7 @@ server.listen(0, '127.0.0.1', () => {
       console.error(JSON.stringify(r, null, 2));
       throw err;
     }
+    for (const e of r.screenshotErrors || []) console.warn(`::warning::No screenshot (${e})`);
     console.log('Smoke test passed. Screenshots and log in', outDir);
   });
 });
