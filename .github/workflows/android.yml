@@ -85,9 +85,13 @@ jobs:
           apk=app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          out=$("$bt/apksigner" verify --print-certs "$apk")
-          got=$(grep -E '^Signer #1 certificate SHA-256 digest: [0-9a-f]{64}$' <<<"$out" | awk '{print $NF}')
-          [[ -n "$got" ]] || { echo "::error::Couldn't read the APK's signer"; exit 1; }
+          out=$("$bt/apksigner" verify --verbose --print-certs "$apk")
+          # Public certificate info only; apksigner's wording changes between versions.
+          grep -i "certificate" <<<"$out" || true
+          digests=$(grep -oiE 'certificate SHA-256 digest: [0-9a-f]{64}' <<<"$out" | grep -oiE '[0-9a-f]{64}$' | tr 'A-F' 'a-f' | sort -u)
+          count=$(grep -c . <<<"$digests" || true)
+          [[ "$count" == "1" ]] || { echo "::error::Expected one signer, found $count"; exit 1; }
+          got="$digests"
           [[ "$got" == "$FP" ]] || { echo "::error::APK signed with the wrong key. Expected $FP, got $got"; exit 1; }
           dbg=$("$ANDROID_HOME"/cmdline-tools/latest/bin/apkanalyzer manifest debuggable "$apk")
           [[ "$dbg" == "false" ]] || { echo "::error::Release APK is debuggable"; exit 1; }
