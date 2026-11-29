@@ -60,8 +60,10 @@ echo "$diag"
 if [[ "$diag" == *"widevine=true"* ]]; then
   echo "Widevine: available"
 else
-  # Emulator images don't always ship Widevine; the phone is the real test. Flag it, don't fail.
-  echo "::warning::Widevine not available on this emulator: $diag"
+  # This image has had Widevine on every run; losing it in a release-like build means the
+  # DRM prefs aren't being applied there.
+  echo "::error::Widevine not available in the release-like build: $diag"
+  exit 1
 fi
 # The layout report is logged in chunks; join them and check the numbers.
 python3 - "$out/logcat.txt" <<'PY' || exit 1
@@ -106,30 +108,3 @@ if grep -A3 "FATAL EXCEPTION" "$out/logcat.txt" | grep -q "Process: com.jpluker.
 fi
 echo "Emulator smoke test passed"
 
-# Evaluation (no pass/fail): the same app on Spotify's phone site, to compare as a base.
-echo "--- phone site run"
-adb shell am force-stop com.jpluker.spotifyalt
-adb logcat -c
-adb shell am start -W -n com.jpluker.spotifyalt/.MainActivity --ez debug_mobile_site true
-sleep 45
-adb exec-out screencap -p > "$out/emulator-phone-site.png"
-adb logcat -d > "$out/logcat-phone-site.txt"
-grep -E "Debug: loading|Heartline (connected|diag)" "$out/logcat-phone-site.txt" || true
-python3 - "$out/logcat-phone-site.txt" <<'PY' || true
-import json, re, sys
-parts = {}
-for line in open(sys.argv[1], errors="replace"):
-    m = re.search(r"Heartline layout (\d+): (.*)$", line.rstrip("\n"))
-    if m:
-        parts[int(m.group(1))] = m.group(2)
-if parts:
-    d = json.loads("".join(parts[k] for k in sorted(parts)))
-    for k in ("userAgent", "title", "innerWidth", "bodyText"):
-        print(f"phone site {k} = {d.get(k)}")
-PY
-small2="$out/phone-site-small.jpg"
-if command -v magick >/dev/null; then magick "$out/emulator-phone-site.png" -resize 480x -quality 75 "$small2"
-elif command -v convert >/dev/null; then convert "$out/emulator-phone-site.png" -resize 480x -quality 75 "$small2"
-elif command -v ffmpeg >/dev/null; then ffmpeg -loglevel error -y -i "$out/emulator-phone-site.png" -vf scale=480:-1 -q:v 4 "$small2"
-else small2="$out/emulator-phone-site.png"; fi
-echo "SCREENSHOT2-BEGIN"; base64 -w 76 "$small2"; echo "SCREENSHOT2-END"

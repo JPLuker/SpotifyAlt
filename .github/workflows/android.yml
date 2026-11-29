@@ -104,7 +104,7 @@ jobs:
           if [[ -s "$rel" ]]; then cp "$rel" "out/SpotifyAlt-$v-Android-arm64.apk"; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: spotifyalt-debug
+          name: spotifyalt-android
           path: out/*.apk
           if-no-files-found: error
       - name: Keep unit test reports
@@ -129,8 +129,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
         with:
           gradle-version: '9.3.1'
-      - name: Build x86_64 debug APK
-        run: gradle :app:assembleDebug -PgeckoAbi=x86_64
+      - name: Build x86_64 QA APK (release settings, not debuggable)
+        run: gradle :app:assembleQa -PgeckoAbi=x86_64
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -146,7 +146,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: bash app/scripts/emulator-smoke.sh app/build/outputs/apk/debug/app-debug.apk emulator-output
+          script: bash app/scripts/emulator-smoke.sh app/build/outputs/apk/qa/app-qa.apk emulator-output
       - name: Keep screenshot and log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

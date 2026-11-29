@@ -26,9 +26,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Debug builds only: the emulator test can try Spotify's phone site (see emulator-smoke.sh).
-        if (BuildConfig.DEBUG) PlayerSession.debugMobileSite = intent?.getBooleanExtra("debug_mobile_site", false) == true
-
         view = GeckoView(this)
         // Android 15+ draws apps under the status and navigation bars. Keep the page clear of
         // them (and of camera cutouts); the canvas color shows behind the bars.

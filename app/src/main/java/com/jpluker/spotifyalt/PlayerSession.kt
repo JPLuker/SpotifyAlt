@@ -47,9 +47,6 @@ object PlayerSession {
     var canGoBack = false
         private set
 
-    /** Debug builds only: load Spotify's phone site (mobile user agent) instead of the desktop one. */
-    var debugMobileSite = false
-
     /** Called when a crashed page process forces a new session; the activity re-attaches. */
     var onSessionReplaced: ((GeckoSession) -> Unit)? = null
 
@@ -57,13 +54,11 @@ object PlayerSession {
         session?.let { return it }
         appContext = context.applicationContext
         val rt = runtime(appContext)
-        val mobile = BuildConfig.DEBUG && debugMobileSite
-        if (mobile) Log.i(TAG, "Debug: loading Spotify's phone site")
         val s = GeckoSession(
             GeckoSessionSettings.Builder()
-                // The desktop player is the one known to play in Firefox. The phone site is
-                // being evaluated (debug flag) as a better base for the phone layout.
-                .userAgentMode(if (mobile) GeckoSessionSettings.USER_AGENT_MODE_MOBILE else GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+                // Spotify blocks playback on its phone site; the desktop player plays (confirmed
+                // on Joseph's Pixel, 0.3.7). extension/ lays it out for the phone.
+                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
                 .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
                 .build()
         )
@@ -334,8 +329,8 @@ object PlayerSession {
                 "diag" -> json.optJSONObject("diag")?.let { d ->
                     val layout = d.optJSONObject("layout")
                     if (layout != null) {
-                        // Debug builds only: the page outline is long, so it's logged in chunks.
-                        if (BuildConfig.DEBUG) {
+                        // Diagnostic builds only (debug, CI's qa): the outline is long, so it's chunked.
+                        if (BuildConfig.DIAGNOSTICS) {
                             layout.toString().chunked(3000).forEachIndexed { i, part ->
                                 Log.i(TAG, "Heartline layout $i: $part")
                             }

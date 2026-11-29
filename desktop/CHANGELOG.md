@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.9] — 2026-11-29
+### Changed
+- Shared page script update for the Android player bar (no desktop change).
+
 ## [0.2.8] — 2026-11-23
 ### Changed
 - Shared page script update for the Android phone layout (no desktop change).

@@ -128,3 +128,19 @@ test('Android: a panel with content is hidden and stays hidden across rescans', 
   }
   assert.equal(d.querySelector('.d4YjdCUuq2sWZzXX_4i4').getAttribute('data-hl-slot'), 'overlay');
 });
+
+test('Android: player bar splits even without the player-controls test id', async () => {
+  const dom = new JSDOM(PAGE.replace('<div data-testid="player-controls">', '<div class="controls-x">'), {
+    url: 'https://open.spotify.com/', runScripts: 'outside-only',
+  });
+  const w = dom.window;
+  w.__HEARTLINE_PLATFORM__ = 'android';
+  w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ data: {} }) });
+  w.eval(SCRIPT);
+  await tick();
+  const d = w.document;
+  assert.ok(d.querySelector('.row').hasAttribute('data-hl-np-row'));
+  assert.equal(d.querySelector('.left').getAttribute('data-hl-np'), 'track');
+  assert.equal(d.querySelector('.center').getAttribute('data-hl-np'), 'controls');
+  assert.equal(d.querySelector('.right').getAttribute('data-hl-np'), 'extra');
+});

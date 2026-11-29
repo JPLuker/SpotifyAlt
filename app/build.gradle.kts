@@ -19,8 +19,8 @@ android {
         applicationId = "com.jpluker.spotifyalt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.3.9"
+        versionCode = 14
+        versionName = "0.3.10"
         ndk { abiFilters += geckoAbi }
     }
 
@@ -40,9 +40,22 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            buildConfigField("boolean", "DIAGNOSTICS", "true")
+        }
         getByName("release") {
             signingConfig = if (keystorePath != null) signingConfigs.getByName("release") else null
             isMinifyEnabled = false
+            buildConfigField("boolean", "DIAGNOSTICS", "false")
+        }
+        // CI's emulator test: built like release (not debuggable) so it proves release
+        // behavior, signed with the debug key so it installs, diagnostics kept. Never shipped.
+        create("qa") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
+            buildConfigField("boolean", "DIAGNOSTICS", "true")
         }
     }
 

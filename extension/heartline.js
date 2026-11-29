@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.2.8';
+  const VERSION = '0.2.9';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -786,7 +786,9 @@
     }
     // Player bar: track on one row, controls on the next, extras (volume, devices) hidden.
     const widget = document.querySelector(SEL.nowPlayingWidget);
-    const controls = document.querySelector('[data-testid="player-controls"]');
+    // Anchor on the play button: it's always there, unlike the controls wrapper's test id.
+    const controls = document.querySelector('[data-testid="player-controls"]') ||
+      document.querySelector(`[data-testid="now-playing-bar"] ${SEL.playPause}, ${SEL.playPause}`);
     if (widget && controls) {
       const row = commonAncestor(widget, controls);
       if (row && row !== document.body) {
