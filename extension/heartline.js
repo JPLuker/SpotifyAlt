@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.5';
+  const VERSION = '0.3.6';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1185,6 +1185,7 @@
     const mainRect = main.getBoundingClientRect();
     if (!mainRect.width) return;
     const want = mainRect.left + 16;
+    let moved = false;
     const shelves = [...found.keys()].filter((el) => !el.hasAttribute('data-hl-hidden') && el.getBoundingClientRect().width);
     if (!shelves.length) return;
     const counts = new Map();
@@ -1196,6 +1197,7 @@
         const old = parseFloat(list.style.getPropertyValue('--hl-shift')) || 0;
         const shift = Math.max(-40, Math.min(80, old + (left - want)));
         list.style.setProperty('--hl-shift', `${Math.round(shift)}px`);
+        moved = true;
         if (!list.hasAttribute('data-hl-list')) list.setAttribute('data-hl-list', '');
       }
     }
@@ -1209,7 +1211,10 @@
       const old = parseFloat(row.style.getPropertyValue('--hl-row-pad'));
       const pad = Math.max(0, Math.min(80, (Number.isFinite(old) ? old : 16) + (head - imgLeft)));
       row.style.setProperty('--hl-row-pad', `${Math.round(pad)}px`);
+      moved = true;
     }
+    // Our own style changes don't trigger a rescan; check again once they've applied.
+    if (moved) setTimeout(scheduleScan, 300);
   }
 
   // Website leftovers with no place in an app, marked for heartline.css:

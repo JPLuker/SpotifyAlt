@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.6] — 2026-11-29
+### Changed
+- Shared page script: phone margins settle faster (no desktop change).
+
 ## [0.3.5] — 2026-11-29
 ### Changed
 - Shared page script update for Android: tab bar, Heartline Home and Library, queue and devices in the player (no desktop change).

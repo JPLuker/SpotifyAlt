@@ -144,7 +144,7 @@ function layoutReport() {
 let waited = 0;
 (function waitForPage() {
   if (document.querySelector('[data-hl-shelf]') || waited >= 40000) {
-    layoutReport();
+    setTimeout(layoutReport, 4000); // let Heartline's phone margins settle first
     return;
   }
   waited += 2000;
