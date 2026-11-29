@@ -101,7 +101,7 @@ object Updater {
             val started = System.currentTimeMillis()
             try {
                 val releases = String(get(UpdateFeed.RELEASES_URL, 2L * 1024 * 1024), Charsets.UTF_8)
-                val candidates = UpdateFeed.candidates(releases, testBuilds(c)).take(5)
+                val candidates = UpdateFeed.candidates(releases, testBuilds(c)).take(5) // newest five by version
                 val updates = candidates.mapNotNull { cand ->
                     runCatching { UpdateFeed.parseManifest(String(get(cand.manifestUrl, 64 * 1024), Charsets.UTF_8), cand) }
                         .onFailure { Log.w(TAG, "Skipped ${cand.tag}: ${it.message}") }

@@ -46,6 +46,21 @@ class UpdateFeedTest {
         assertNull(UpdateFeed.parseManifest("not json", cand))
     }
 
+    @Test fun newestVersionFirstNotGithubsNameOrder() {
+        // GitHub's order on 2026-11-29: by name, so 0.4.10 sat below 0.4.2 and the check missed it.
+        val tags = listOf("0.4.9", "0.4.8", "0.4.7", "0.4.4", "0.4.3", "0.4.2", "0.4.10", "0.4.1")
+        val list = "[" + tags.joinToString(",") { release("android-v$it-untested-android", true, "SpotifyAlt-$it-Android-arm64-UNTESTED.apk") } + "]"
+        val order = UpdateFeed.candidates(list, true).map { it.tag.removePrefix("android-v").removeSuffix("-untested-android") }
+        assertEquals(listOf("0.4.10", "0.4.9", "0.4.8", "0.4.7", "0.4.4"), order.take(5))
+        assertEquals(listOf(0, 5, 0), UpdateFeed.versionOf("android-v0.5.0-untested-android"))
+    }
+
+    @Test fun manifestVersionMustBeTheTagsExactly() {
+        val cand = UpdateFeed.candidates("[" + release("android-v0.4.10-untested-android", true, "x.apk") + "]", true).first()
+        assertNull(UpdateFeed.parseManifest("""{"versionName":"0.4.1","versionCode":16,"apk":"x.apk","sha256":"$sha"}""", cand))
+        assertEquals(25L, UpdateFeed.parseManifest("""{"versionName":"0.4.10","versionCode":25,"apk":"x.apk","sha256":"$sha"}""", cand)!!.versionCode)
+    }
+
     @Test fun newestOnlyIfNewer() {
         val a = UpdateFeed.Update("0.4.1", 16, "a.apk", "https://github.com/a", sha, "https://github.com/n", false)
         val b = UpdateFeed.Update("0.4.2", 17, "b.apk", "https://github.com/b", sha, "https://github.com/n", true)

@@ -84,7 +84,22 @@ object UpdateFeed {
             val notes = r.optString("html_url").takeIf(::isAllowedUrl) ?: continue
             out += Candidate(tag, pre, manifest, assets, notes)
         }
-        return out
+        // GitHub lists releases by tag name, so 0.4.10 came after 0.4.2 and the check (which
+        // reads the first few) never saw it. Newest version first, by number.
+        return out.sortedWith { a, b -> compareVersions(versionOf(b.tag), versionOf(a.tag)) }
+    }
+
+    /** The numbers in a tag's version: android-v0.4.10-untested-android -> [0, 4, 10]. */
+    fun versionOf(tag: String): List<Int> =
+        Regex("^${TAG_PREFIX}([0-9]+(?:\\.[0-9]+)*)").find(tag)?.groupValues?.get(1)
+            ?.split('.')?.map { it.toIntOrNull() ?: 0 } ?: emptyList()
+
+    fun compareVersions(a: List<Int>, b: List<Int>): Int {
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val d = a.getOrElse(i) { 0 }.compareTo(b.getOrElse(i) { 0 })
+            if (d != 0) return d
+        }
+        return 0
     }
 
     /** The update a release offers, if its manifest is well formed and names one of its assets. */
@@ -95,7 +110,8 @@ object UpdateFeed {
         val apk = j.optString("apk")
         val sha = j.optString("sha256").lowercase()
         if (!VERSION_NAME.matches(name) || code <= 0 || !apk.endsWith(".apk") || !SHA256.matches(sha)) return null
-        if (!candidate.tag.startsWith("android-v$name")) return null
+        // The manifest must be this release's: 0.4.1 is not 0.4.10's.
+        if (candidate.tag != "android-v$name" && !candidate.tag.startsWith("android-v$name-")) return null
         val url = candidate.assets[apk] ?: return null
         return Update(name, code, apk, url, sha, candidate.notesUrl, candidate.prerelease)
     }
