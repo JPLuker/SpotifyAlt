@@ -12,7 +12,8 @@ adb wait-for-device
 adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 adb install -r "$apk"
 adb logcat -c
-adb shell am start -W -n com.jpluker.spotifyalt/.MainActivity
+# The self-test address makes the page script check tab navigation once (android-flag.js).
+adb shell am start -W -a android.intent.action.VIEW -d "https://open.spotify.com/?hl-selftest=1" -n com.jpluker.spotifyalt/.MainActivity
 # Notification permission prompt (API 33+): allow it so the media card can show.
 adb shell pm grant com.jpluker.spotifyalt android.permission.POST_NOTIFICATIONS || true
 
@@ -21,26 +22,44 @@ for _ in $(seq 1 90); do
   if adb logcat -d -s SpotifyAlt:I | grep -q "Heartline connected"; then connected=yes; break; fi
   sleep 2
 done
-sleep 20 # let the page settle; the layout report comes 12 s after load
+# The layout report comes once Spotify's shelves are on screen (or after 40 s).
+for _ in $(seq 1 40); do
+  if adb logcat -d -s SpotifyAlt:I | grep -q "Heartline layout 0"; then break; fi
+  sleep 2
+done
+sleep 2
 
 adb exec-out screencap -p > "$out/emulator-player.png"
 adb logcat -d > "$out/logcat.txt"
 grep -E "SpotifyAlt|GeckoConsole|Heartline" "$out/logcat.txt" | tail -n 80 > "$out/app-log.txt" || true
 
-# A small copy of the screenshot in the job log, so it can be read without the artifact store.
-small="$out/emulator-player-small.jpg"
-if command -v magick >/dev/null; then
-  magick "$out/emulator-player.png" -resize 480x -quality 75 "$small"
-elif command -v convert >/dev/null; then
-  convert "$out/emulator-player.png" -resize 480x -quality 75 "$small"
-elif command -v ffmpeg >/dev/null; then
-  ffmpeg -loglevel error -y -i "$out/emulator-player.png" -vf scale=480:-1 -q:v 4 "$small"
-else
-  small="$out/emulator-player.png"
-fi
-echo "SCREENSHOT-BEGIN"
-base64 -w 76 "$small"
-echo "SCREENSHOT-END"
+# A small copy of a screenshot in the job log, so it can be read without the artifact store.
+print_shot() {
+  local png="$1" small="${1%.png}-small.jpg"
+  if command -v magick >/dev/null; then
+    magick "$png" -resize 480x -quality 75 "$small"
+  elif command -v convert >/dev/null; then
+    convert "$png" -resize 480x -quality 75 "$small"
+  elif command -v ffmpeg >/dev/null; then
+    ffmpeg -loglevel error -y -i "$png" -vf scale=480:-1 -q:v 4 "$small"
+  else
+    small="$png"
+  fi
+  echo "SCREENSHOT-BEGIN"
+  base64 -w 76 "$small"
+  echo "SCREENSHOT-END"
+}
+print_shot "$out/emulator-player.png"
+
+# Tab navigation self-test: the page script opens a search without reloading the page.
+navline=""
+for _ in $(seq 1 30); do
+  navline=$(adb logcat -d -s SpotifyAlt:I | grep -o "Heartline nav: .*" | tail -n 1 || true)
+  [[ -n "$navline" ]] && break
+  sleep 2
+done
+adb exec-out screencap -p > "$out/emulator-search.png"
+print_shot "$out/emulator-search.png"
 
 echo "--- app log (tail)"
 cat "$out/app-log.txt"
@@ -100,6 +119,22 @@ except (IndexError, ValueError) as err:
 if d.get("baseVar", "").lower() not in ("#191918", "rgb(25, 25, 24)", "var(--hl-surface)"): print(f"::warning::--background-base on the theme root is {d.get('baseVar')}")
 for p in problems: print(f"::error::{p}")
 sys.exit(1 if problems else 0)
+PY
+echo "--- navigation self-test"
+echo "${navline:-(none)}"
+python3 - "$navline" <<'PY' || exit 1
+import json, sys
+line = sys.argv[1]
+if not line:
+    print("::error::No navigation self-test result: the page may have reloaded or the script stopped")
+    sys.exit(1)
+nav = json.loads(line.split("Heartline nav: ", 1)[1])
+if not nav.get("ok"):
+    print(f"::error::Tab navigation didn't move Spotify's page in place: {nav}")
+    sys.exit(1)
+if nav.get("tooWide"):
+    print(f"::warning::Wider than the screen on the search page: {nav['tooWide']}")
+print(f"Navigation in place: {nav.get('path')}, {nav.get('rows')} song rows")
 PY
 if grep -q "google-analytics.com/g/collect" "$out/logcat.txt"; then
   echo "::warning::Google Analytics still loaded; tracker blocking isn't catching it"

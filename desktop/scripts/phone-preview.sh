@@ -21,4 +21,5 @@ shot() { # name, extra hash
 }
 shot home ''
 shot sheet '#sheet'
+shot library '#library'
 echo "$out"

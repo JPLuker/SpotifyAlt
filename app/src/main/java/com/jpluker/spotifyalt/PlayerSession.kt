@@ -332,7 +332,10 @@ object PlayerSession {
                 "update" -> Updater.handle(appContext, json, MainActivity.current?.get())
                 "diag" -> json.optJSONObject("diag")?.let { d ->
                     val layout = d.optJSONObject("layout")
-                    if (layout != null) {
+                    val nav = d.optJSONObject("nav")
+                    if (nav != null) {
+                        if (BuildConfig.DIAGNOSTICS) Log.i(TAG, "Heartline nav: ${nav.toString().take(3000)}")
+                    } else if (layout != null) {
                         // Diagnostic builds only (debug, CI's qa): the outline is long, so it's chunked.
                         if (BuildConfig.DIAGNOSTICS) {
                             layout.toString().chunked(3000).forEachIndexed { i, part ->

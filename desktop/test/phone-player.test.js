@@ -17,7 +17,26 @@ const tick = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const windows = [];
 test.after(() => windows.forEach((w) => w.close()));
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false } = {}) {
+const IMG = (n) => [{ url: `https://i.scdn.co/image/${n}`, width: 300, height: 300 }];
+const PLAYLISTS = Array.from({ length: 12 }, (_, i) => ({ uri: `spotify:playlist:P${i}`, name: `Playlist ${i}`, images: IMG(`p${i}`), owner: { display_name: 'Joseph' } }));
+function defaultApi(url) {
+  const u = new URL(url);
+  if (u.pathname === '/v1/me/playlists') return { items: PLAYLISTS, next: null };
+  if (u.pathname === '/v1/me/player/recently-played') {
+    return { items: [
+      { track: { album: { uri: 'spotify:album:AL1', name: 'Album One', images: IMG('a1'), artists: [{ name: 'Band' }] } }, context: { uri: 'spotify:album:AL1' } },
+      { track: { album: { uri: 'spotify:album:AL2', name: 'x', images: [] } }, context: { uri: 'spotify:playlist:P3' } },
+      { track: { album: { uri: 'spotify:album:AL3', name: 'x', images: [] } }, context: { uri: 'spotify:user:joseph:collection' } },
+      { track: { album: { uri: 'spotify:album:AL1', name: 'Album One', images: IMG('a1') } }, context: { uri: 'spotify:album:AL1' } },
+      { track: { album: { uri: 'spotify:album:AL4', name: 'x', images: [] } }, context: { uri: 'spotify:artist:AR1' } },
+    ] };
+  }
+  if (u.pathname === '/v1/artists/AR1') return { uri: 'spotify:artist:AR1', name: 'Some Artist', images: IMG('ar1') };
+  if (u.pathname === '/v1/me/albums') return { items: [{ album: { uri: 'spotify:album:AL9', name: 'Saved Album', images: IMG('a9'), artists: [{ name: 'X' }] } }] };
+  return undefined;
+}
+
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = defaultApi } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -27,7 +46,12 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
   w.fetch = async (u, init = {}) => {
     calls.push({ url: String(u), body: init.body ? JSON.parse(init.body) : null, method: init.method });
     if (fail && !String(u).includes('currently-playing')) return { ok: false, status: 500, json: async () => ({}) };
-    if (String(u).startsWith('https://api.spotify.com/')) return { ok: true, status: 204, json: async () => null };
+    if (String(u).startsWith('https://api.spotify.com/')) {
+      const api = webApi(String(u));
+      if (api === undefined) return { ok: true, status: 204, json: async () => null };
+      if (api === 500) return { ok: false, status: 500, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => api };
+    }
     const body = JSON.parse(init.body || '{}');
     const uris = (body.variables && body.variables.uris) || [];
     return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved } })) } }) };
@@ -185,4 +209,100 @@ test('signed out with a play button but no track: Spotify\'s bar stays', async (
   const { d } = setup({ html });
   await tick();
   assert.ok(!d.documentElement.classList.contains('hl-mini-on'));
+});
+
+test('Heartline Home: Liked Songs, what you played, your playlists; nothing from Spotify\'s Home', async () => {
+  const { w, d } = setup();
+  await signIn(w);
+  await tick(200);
+  const home = d.getElementById('hl-home');
+  assert.ok(home && !home.hidden, 'Home shows');
+  const titles = [...home.querySelectorAll('.hl-tile .hl-title')].map((t) => t.textContent);
+  assert.deepEqual(titles.slice(0, 4), ['Liked Songs', 'Album One', 'Playlist 3', 'Some Artist']);
+  assert.ok(titles.includes('Playlist 0'), 'your playlists follow');
+  assert.equal(titles.filter((t) => t === 'Playlist 3').length, 1, 'a recent playlist is not listed twice');
+  assert.ok(!titles.some((t) => /Daily Mix|Radio/.test(t)), 'no shelves from Spotify\'s Home');
+  assert.equal(d.querySelector('#hl-tabs [aria-current="page"]').dataset.tab, 'home');
+});
+
+test('opening a tile moves Spotify\'s page in place (history entry + popstate), no reload', async () => {
+  const { w, d } = setup();
+  await signIn(w);
+  await tick(200);
+  let pops = 0;
+  w.addEventListener('popstate', () => pops++);
+  w.__marker = 1;
+  [...d.querySelectorAll('#hl-home .hl-tile')].find((t) => t.textContent.includes('Album One')).click();
+  assert.equal(w.location.pathname, '/album/AL1');
+  assert.equal(pops, 1);
+  assert.equal(w.__marker, 1, 'same page, not a reload');
+  await tick();
+  assert.ok(d.getElementById('hl-home').hidden, 'Home steps aside on other pages');
+});
+
+test('Library tab: your playlists with Liked Songs first; chips switch to albums', async () => {
+  const { w, d } = setup();
+  await signIn(w);
+  await tick(200);
+  d.querySelector('#hl-tabs [data-tab="library"]').click();
+  await tick(150);
+  const lib = d.getElementById('hl-library');
+  assert.ok(!lib.hidden);
+  const rows = [...lib.querySelectorAll('.hl-row-item .hl-title')].map((t) => t.textContent);
+  assert.equal(rows[0], 'Liked Songs');
+  assert.equal(rows.length, 13);
+  [...lib.querySelectorAll('.hl-chip')].find((c) => c.textContent === 'Albums').click();
+  await tick(150);
+  assert.deepEqual([...lib.querySelectorAll('.hl-row-item .hl-title')].map((t) => t.textContent), ['Saved Album']);
+  lib.querySelector('.hl-row-item').click();
+  assert.equal(w.location.pathname, '/album/AL9');
+  await tick();
+  assert.ok(lib.hidden, 'picking something closes the library');
+});
+
+test('Home when the Web API fails: a message and a way back, no request storm', async () => {
+  const { w, d, calls } = setup({ webApi: () => 500 });
+  await signIn(w);
+  await tick(400);
+  const home = d.getElementById('hl-home');
+  assert.match(home.textContent, /Couldn't load your music/);
+  assert.ok(calls.filter((c) => c.url.includes('/me/playlists')).length <= 2, 'retries wait a minute');
+  home.querySelector('button').click();
+  await tick();
+  assert.equal(w.__heartline.settings().heartlineHome, false);
+  assert.ok(home.hidden, 'Spotify\'s Home is back');
+});
+
+test('signed out (no token): no Heartline Home, Spotify\'s page stays', async () => {
+  const { d } = setup();
+  await tick(150);
+  assert.ok(d.getElementById('hl-home').hidden);
+});
+
+test('a footer with a language button is still the footer', async () => {
+  const html = HOME.replace('<p>© 2026 Spotify AB</p>', '<button type="button">English</button><p>© 2026 Spotify AB</p>');
+  const { d } = setup({ html });
+  await tick();
+  assert.equal(d.getElementById('site-footer').getAttribute('data-hl-bloat'), 'footer');
+});
+
+test('Queue in the full player opens Spotify\'s queue panel full screen, and Close hides it', async () => {
+  const html = HOME
+    .replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="control-button-queue" aria-label="Queue">q</button>volume</div>')
+    .replace('<div id="Desktop_LeftSidebar_Id">', '<div class="right-panel"><h2>Queue</h2><p>Next: Song B</p></div><div id="Desktop_LeftSidebar_Id">');
+  const { d } = setup({ html });
+  await tick();
+  let queued = 0;
+  d.querySelector('[data-testid="control-button-queue"]').addEventListener('click', () => queued++);
+  d.querySelector('.hl-mini-open').click();
+  const btn = d.querySelector('#hl-sheet [aria-label="Queue"]');
+  assert.ok(!btn.hidden);
+  btn.click();
+  assert.equal(queued, 1);
+  assert.ok(d.getElementById('hl-sheet').hidden, 'sheet steps aside');
+  await tick(450);
+  assert.ok(d.documentElement.classList.contains('hl-side-open'));
+  assert.ok(d.querySelector('.right-panel').hasAttribute('data-hl-side-active'));
+  d.querySelector('#hl-side-bar button').click();
+  assert.ok(!d.documentElement.classList.contains('hl-side-open'));
 });

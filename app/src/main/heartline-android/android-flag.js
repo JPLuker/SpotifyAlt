@@ -46,10 +46,13 @@ window.__HEARTLINE_PLATFORM__ = 'android';
   );
 })();
 
+// CI's emulator test opens the app at /?hl-selftest=1; nothing else uses this.
+const SELFTEST = /[?&]hl-selftest=1\b/.test(location.search);
+
 // Debug layout report, once, after the page settles: is our CSS in, is the restyle on, and
 // what does Spotify's live markup look like. Used to keep the restyle and phone layout
 // matched to the real site (desktop/docs/SELECTORS.md). Logged as "Heartline diag".
-setTimeout(() => {
+function layoutReport() {
   if (window.top !== window || !document.body) return;
   const probe = document.createElement('div');
   probe.className = 'hl-native-hidden';
@@ -134,4 +137,49 @@ setTimeout(() => {
       },
     },
   }, window.location.origin);
-}, 12000);
+  if (SELFTEST) setTimeout(navSelfTest, 3000);
+}
+
+// Wait for Spotify's shelves (up to 40 s) so the report sees the real page, not a spinner.
+let waited = 0;
+(function waitForPage() {
+  if (document.querySelector('[data-hl-shelf]') || waited >= 40000) {
+    layoutReport();
+    return;
+  }
+  waited += 2000;
+  setTimeout(waitForPage, 2000);
+})();
+
+// Self-test (CI only): Heartline's tabs move Spotify's page without a reload. Opens a search
+// and reports whether Spotify's router followed, and anything wider than the screen.
+function navSelfTest() {
+  const send = (nav) => window.postMessage({ source: 'heartline-page', type: 'diag', diag: { nav } }, window.location.origin);
+  const hl = window.__heartline;
+  if (!hl || typeof hl._navigate !== 'function') {
+    send({ ok: false, why: 'no navigate' });
+    return;
+  }
+  window.__hlSelftestMarker = true;
+  const main = document.getElementById('main-view');
+  const before = main ? main.textContent.length : 0;
+  hl._navigate('/search/nirvana');
+  setTimeout(() => {
+    const m = document.getElementById('main-view');
+    const changed = !!m && m.textContent.length !== before;
+    const wide = [...(m ? m.querySelectorAll('*') : [])]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && r.right > window.innerWidth + 2 && r.left < window.innerWidth)
+      .sort((a, b) => b.r.right - a.r.right)
+      .slice(0, 6)
+      .map(({ el, r }) => `${el.tagName.toLowerCase()}${el.getAttribute('data-testid') ? `[${el.getAttribute('data-testid')}]` : ''}${el.hasAttribute('data-hl-row') ? '<row>' : ''}.${[...el.classList].slice(0, 2).join('.')}:${Math.round(r.left)}-${Math.round(r.right)}`);
+    send({
+      ok: location.pathname === '/search/nirvana' && window.__hlSelftestMarker === true && changed,
+      path: location.pathname,
+      sameDocument: window.__hlSelftestMarker === true,
+      contentChanged: changed,
+      rows: document.querySelectorAll('[data-testid="tracklist-row"]').length,
+      tooWide: wide,
+    });
+  }, 6000);
+}

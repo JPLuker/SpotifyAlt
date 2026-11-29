@@ -39,7 +39,7 @@ class SpotifyAltService : Service() {
     private lateinit var session: MediaSessionCompat
     private val handler = Handler(Looper.getMainLooper())
 
-    @Volatile private var title = "SpotifyAlt"
+    @Volatile private var title = "Heartline"
     @Volatile private var artist = ""
     @Volatile private var trackUri: String? = null
     @Volatile private var artUrl: String? = null
@@ -102,7 +102,7 @@ class SpotifyAltService : Service() {
     }
 
     private fun applyState(state: PlayerState) {
-        title = state.title.ifBlank { "SpotifyAlt" }
+        title = state.title.ifBlank { "Heartline" }
         artist = state.artist
         trackUri = state.uri
         liked = state.liked
@@ -242,7 +242,7 @@ class SpotifyAltService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "SpotifyAlt media controls",
+                "Heartline media controls",
                 NotificationManager.IMPORTANCE_LOW
             )
         )

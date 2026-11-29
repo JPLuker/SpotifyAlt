@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.5] — 2026-11-29
+### Changed
+- Shared page script update for Android: tab bar, Heartline Home and Library, queue and devices in the player (no desktop change).
+- The site footer is found even when it holds a button (a language picker).
+
 ## [0.3.4] — 2026-11-29
 ### Changed
 - Shared page script update for Android: shelves reach the right edge again after the margin fix (no desktop change).

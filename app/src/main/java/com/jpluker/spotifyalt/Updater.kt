@@ -135,7 +135,7 @@ object Updater {
             return
         }
         if (!c.packageManager.canRequestPackageInstalls()) {
-            status = "Allow SpotifyAlt to install updates, then tap Update again"
+            status = "Allow Heartline to install updates, then tap Update again"
             publish(c)
             activity.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${c.packageName}"))
@@ -255,7 +255,7 @@ object Updater {
 
     private fun notifyAvailable(c: Context, update: UpdateFeed.Update) {
         val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "SpotifyAlt updates", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Heartline updates", NotificationManager.IMPORTANCE_LOW))
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val install = PendingIntent.getActivity(
             c, 10, Intent(c, MainActivity::class.java).setAction(ACTION_INSTALL)
@@ -264,7 +264,7 @@ object Updater {
         val notes = PendingIntent.getActivity(c, 11, Intent(Intent.ACTION_VIEW, Uri.parse(update.notesUrl)), flags)
         val n = NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("SpotifyAlt ${update.versionName} is ready")
+            .setContentTitle("Heartline ${update.versionName} is ready")
             .setContentText(if (update.test) "Test build. Music stops while it installs." else "Music stops while it installs.")
             .setContentIntent(notes)
             .setAutoCancel(true)

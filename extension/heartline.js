@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.4';
+  const VERSION = '0.3.5';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -32,6 +32,7 @@
     hideUpsell: false,
     phoneLayout: true, // Android only: lay the desktop site out at the phone's width
     homeFilters: false, // the All / Music / Podcasts chips on Home
+    heartlineHome: true, // Android: Heartline's own Home (your music only) instead of Spotify's
     hiddenShelves: ['New release from…', 'Promoted', BIG_CARDS], // Home shelves turned off, by shelf name
     customCss: '',
     defaultsVersion: 2, // bumped when a new default needs adding to saved settings
@@ -727,7 +728,11 @@
       ['hearts', 'Heart buttons'],
       ['keepAddButton', 'Keep Spotify\'s + button too'],
       ['hideUpsell', 'Hide Premium and app download buttons'],
-      ...(ANDROID ? [['phoneLayout', 'Phone layout'], ['homeFilters', 'Home filter chips (All, Music, Podcasts)']] : []),
+      ...(ANDROID ? [
+        ['phoneLayout', 'Phone layout'],
+        ['heartlineHome', 'Heartline Home (only your music, no recommendations)'],
+        ['homeFilters', 'Spotify Home: filter chips (All, Music, Podcasts)'],
+      ] : []),
     ];
     const list = document.createElement('div');
     list.className = 'hl-panel-list';
@@ -1211,7 +1216,8 @@
   // - the site footer (company, social and legal links) at the bottom of every page;
   // - Home's filter chips (All, Music, Podcasts, Audiobooks), unless turned on in settings.
   const SOCIAL_LINKS = 'a[href*="instagram.com/spotify"], a[href*="facebook.com/Spotify"], a[href*="twitter.com/spotify"], a[href*="x.com/spotify"]';
-  const NOT_FOOTER = '[data-hl-shelf], [data-testid="tracklist-row"], section, main, button, input, select, textarea, img, h1, [role="button"], [role="row"], [role="grid"], [role="switch"], [role="checkbox"], [contenteditable]';
+  // Buttons are allowed (a footer can hold a language picker); controls you set are not.
+  const NOT_FOOTER = '[data-hl-shelf], [data-testid="tracklist-row"], section, main, input, select, textarea, img, h1, [role="row"], [role="grid"], [role="switch"], [role="checkbox"], [role="slider"], [contenteditable]';
   const FILTER_CHIPS = new Set(['all', 'music', 'podcasts', 'audiobooks', 'podcasts & shows']);
 
   /** True when the box holds only footer things: links to other sites and plain text. */
@@ -1304,6 +1310,7 @@
     if (!on) {
       root.classList.remove('hl-library-open');
       renderPlayer();
+      renderScreens();
       return;
     }
     const shell = document.querySelector('[data-testid="root"] > div');
@@ -1337,8 +1344,8 @@
         }
       }
     }
-    ensureLibraryButton();
     renderPlayer();
+    renderScreens();
   }
 
   function ensureLibraryButton() {
@@ -1382,6 +1389,9 @@
       if (fn === 'pushState') {
         setLibraryOpen(false);
         setSheetOpen(false);
+        setSidePanel(false);
+        libraryShown = false;
+        scheduleScan();
       }
       return result;
     };
@@ -1389,6 +1399,9 @@
   window.addEventListener('popstate', () => {
     setLibraryOpen(false);
     setSheetOpen(false);
+    setSidePanel(false);
+    libraryShown = false;
+    scheduleScan();
   });
 
   // ------------------------------------------------------------ phone player
@@ -1404,6 +1417,13 @@
     shuffle: 'M16.5 4l3.5 3.5-3.5 3.5V8.75h-1.4a2.5 2.5 0 0 0-2.04 1.06L8.9 15.66A4 4 0 0 1 5.65 17.25H3v-1.5h2.65a2.5 2.5 0 0 0 2.03-1.05l4.17-5.86A4 4 0 0 1 15.1 7.25h1.4zM3 6.75h2.65A4 4 0 0 1 8.9 8.34l.9 1.27-.92 1.3-1.2-1.7a2.5 2.5 0 0 0-2.03-1.06H3zm9.2 7.34.92-1.3 1.94 2.4a2.5 2.5 0 0 0 2.04 1.06h-1.6v-2.25l3.5 3.5-3.5 3.5v-2.25h-.4a4 4 0 0 1-3.25-1.6z',
     repeat: 'M7 6.25h10A3.75 3.75 0 0 1 20.75 10v2h-1.5v-2A2.25 2.25 0 0 0 17 7.75H7v2.5L3.5 7 7 3.75zm10 11.5H7A3.75 3.75 0 0 1 3.25 14v-2h1.5v2A2.25 2.25 0 0 0 7 16.25h10v-2.5L20.5 17 17 20.25z',
     down: 'M5.3 8.8a1 1 0 0 1 1.4 0L12 14.1l5.3-5.3a1 1 0 1 1 1.4 1.4l-6 6a1 1 0 0 1-1.4 0l-6-6a1 1 0 0 1 0-1.4z',
+    queue: 'M3 5h13v2H3zm0 5h13v2H3zm0 5h8v2H3zm11 0 7 3.5-7 3.5z',
+    devices: 'M4 4h12a1 1 0 0 1 1 1v3h-2V6H5v10h7v2H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm11 6h5a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm1 2v7h3v-7zm1.5 5.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z',
+    lyrics: 'M12 2.5a3.5 3.5 0 0 1 3.5 3.5v5a3.5 3.5 0 0 1-7 0V6A3.5 3.5 0 0 1 12 2.5zM5.5 11h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.42V20h3v2h-8v-2h3v-2.58A6.5 6.5 0 0 1 5.5 11z',
+    home: 'M12 3.2 21 11h-2.5v9h-5v-6h-3v6h-5v-9H3z',
+    search: 'M10.5 3a7.5 7.5 0 0 1 5.92 12.1l4.79 4.8-1.41 1.4-4.8-4.78A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z',
+    library: 'M4 3h2.2v18H4zm4.6 0h2.2v18H8.6zm4.9.7 2.1-.6 5.4 17.2-2.1.7z',
+    close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
     heart: 'M12 20.4C6.6 16.7 2.6 13 2.6 8.9a4.7 4.7 0 0 1 4.7-4.7c1.9 0 3.6 1 4.7 2.7 1.1-1.7 2.8-2.7 4.7-2.7a4.7 4.7 0 0 1 4.7 4.7c0 4.1-4 7.8-9.4 11.5z',
   };
   const CTRL = {
@@ -1412,6 +1432,9 @@
     position: '[data-testid="playback-position"]',
     duration: '[data-testid="playback-duration"]',
     seek: '[data-testid="playback-progressbar"] input[type="range"], [data-testid="progress-bar"] input[type="range"]',
+    queue: '[data-testid="control-button-queue"], button[aria-label="Queue"]',
+    devices: '[data-testid="control-button-connect"], [data-testid="devices-button"], button[aria-label="Connect to a device"]',
+    lyrics: '[data-testid="lyrics-button"], button[aria-label="Lyrics"]',
   };
 
   function svgIcon(name) {
@@ -1672,7 +1695,16 @@
     parts.next = makeButton('', 'Next', 'next', () => clickControl(SEL.next));
     parts.repeat = makeButton('hl-pbtn-toggle', 'Repeat', 'repeat', () => clickControl(CTRL.repeat));
     ctrls.append(parts.shuffle, parts.prev, parts.play, parts.next, parts.repeat);
-    sheet.append(head, parts.sheetArt, info, seek, ctrls);
+    const extras = document.createElement('div');
+    extras.className = 'hl-sheet-extras';
+    parts.devices = makeButton('hl-pbtn-small', 'Devices', 'devices', () => openSpotifyPanel(CTRL.devices));
+    parts.lyrics = makeButton('hl-pbtn-small', 'Lyrics', 'lyrics', () => {
+      setSheetOpen(false);
+      clickControl(CTRL.lyrics);
+    });
+    parts.queue = makeButton('hl-pbtn-small', 'Queue', 'queue', () => openSpotifyPanel(CTRL.queue));
+    extras.append(parts.devices, parts.lyrics, parts.queue);
+    sheet.append(head, parts.sheetArt, info, seek, ctrls, extras);
     sheet.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') setSheetOpen(false);
     });
@@ -1746,6 +1778,9 @@
       btn.disabled = t.disabled;
       btn.classList.toggle('hl-pbtn-one', !!t.one);
     }
+    p.devices.hidden = !document.querySelector(CTRL.devices);
+    p.lyrics.hidden = !document.querySelector(CTRL.lyrics);
+    p.queue.hidden = !document.querySelector(CTRL.queue);
     const heart = nowHeart();
     paintNowHeart(p.miniHeart, heart);
     paintNowHeart(p.sheetHeart, heart);
@@ -1753,6 +1788,428 @@
     const top = player.mini.getBoundingClientRect().top;
     const h = `${top > 0 ? Math.ceil(window.innerHeight - top) + 8 : 80}px`;
     if (root.style.getPropertyValue('--hl-bar-h') !== h) root.style.setProperty('--hl-bar-h', h);
+  }
+
+  // ------------------------------------------------------------ phone screens
+
+  // A tab bar at the bottom (Home, Search, Library, Heartline) instead of Spotify's sidebar.
+  // Home and Library are Heartline's own screens over the page, built from your own library
+  // through Spotify's Web API with the page's token: no recommendations, nothing promoted.
+  // Opening something navigates Spotify's page in place (no reload, music keeps playing).
+
+  /** Moves Spotify's page to path the way its own links do: history entry + popstate. */
+  function navigate(path) {
+    if (typeof path !== 'string' || !/^\/[A-Za-z0-9/_\-%.:]*$/.test(path)) return false;
+    if (location.pathname === path) return true;
+    const old = history.state && typeof history.state === 'object' ? history.state : {};
+    const state = { ...old, key: Math.random().toString(36).slice(2, 10), idx: (typeof old.idx === 'number' ? old.idx : 0) + 1 };
+    history.pushState(state, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    return true;
+  }
+
+  function uriToPath(uri) {
+    const m = /^spotify:(playlist|album|artist|show|episode|track|audiobook):([A-Za-z0-9]+)$/.exec(String(uri || ''));
+    if (m) return `/${m[1]}/${m[2]}`;
+    if (/^spotify:user:[^:]+:collection$/.test(String(uri || ''))) return '/collection/tracks';
+    return null;
+  }
+
+  function pickImage(images) {
+    if (!Array.isArray(images) || !images.length) return '';
+    const sized = images.filter((i) => i && i.url).sort((a, b) => (a.width || 9999) - (b.width || 9999));
+    const img = sized.find((i) => (i.width || 9999) >= 120) || sized[sized.length - 1];
+    const url = img ? String(img.url) : '';
+    return /^https:\/\//.test(url) ? url : '';
+  }
+
+  const names = (list) => (Array.isArray(list) ? list.map((a) => a && a.name).filter(Boolean).join(', ') : '');
+
+  async function apiJson(pathOrUrl) {
+    const url = pathOrUrl.startsWith('https://api.spotify.com/') ? pathOrUrl : `https://api.spotify.com/v1${pathOrUrl}`;
+    const res = await webApi(url);
+    return res.status === 204 ? null : res.json();
+  }
+
+  const LIKED = { path: '/collection/tracks', title: 'Liked Songs', sub: 'Your hearts', liked: true };
+  const data = { home: null, homeAt: 0, homeError: null, homeErrorAt: 0, lib: {}, libAt: {}, libError: {}, libErrorAt: {}, loading: new Set() };
+  const STALE_MS = 5 * 60 * 1000;
+
+  function entryOf(type, item) {
+    if (!item || !item.uri) return null;
+    if (type === 'playlist') return { uri: item.uri, title: item.name || '', sub: `Playlist${item.owner && item.owner.display_name ? ` · ${item.owner.display_name}` : ''}`, img: pickImage(item.images) };
+    if (type === 'album') return { uri: item.uri, title: item.name || '', sub: `Album · ${names(item.artists)}`, img: pickImage(item.images) };
+    if (type === 'artist') return { uri: item.uri, title: item.name || '', sub: 'Artist', img: pickImage(item.images), round: true };
+    if (type === 'show') return { uri: item.uri, title: item.name || '', sub: `Podcast${item.publisher ? ` · ${item.publisher}` : ''}`, img: pickImage(item.images) };
+    return null;
+  }
+
+  async function loadPlaylists(max = 200) {
+    const out = [];
+    let next = '/me/playlists?limit=50';
+    while (next && out.length < max) {
+      const json = await apiJson(next);
+      for (const it of (json && json.items) || []) {
+        const e = entryOf('playlist', it);
+        if (e) out.push(e);
+      }
+      next = json && json.next;
+    }
+    return out;
+  }
+
+  async function loadLibrary(kind) {
+    if (kind === 'playlists') return loadPlaylists();
+    if (kind === 'albums') {
+      const json = await apiJson('/me/albums?limit=50');
+      return ((json && json.items) || []).map((it) => entryOf('album', it.album)).filter(Boolean);
+    }
+    if (kind === 'artists') {
+      const json = await apiJson('/me/following?type=artist&limit=50');
+      return ((json && json.artists && json.artists.items) || []).map((a) => entryOf('artist', a)).filter(Boolean);
+    }
+    if (kind === 'podcasts') {
+      const json = await apiJson('/me/shows?limit=50');
+      return ((json && json.items) || []).map((it) => entryOf('show', it.show)).filter(Boolean);
+    }
+    return [];
+  }
+
+  /** What you played lately, one tile per album / playlist / artist, newest first. */
+  async function loadRecents(playlists) {
+    const json = await apiJson('/me/player/recently-played?limit=50');
+    const seen = new Set();
+    const out = [];
+    for (const it of (json && json.items) || []) {
+      const t = it && it.track;
+      if (!t) continue;
+      const uri = it.context && it.context.uri ? it.context.uri : t.album && t.album.uri;
+      if (!uri || seen.has(uri) || /:collection$/.test(uri)) continue; // Liked Songs has its own tile
+      seen.add(uri);
+      const e = t.album && t.album.uri === uri ? entryOf('album', t.album) : playlists.find((p) => p.uri === uri) || { uri, title: '', sub: '', img: '' };
+      out.push({ ...e });
+      if (out.length >= 16) break;
+    }
+    // Names for what isn't in your library (artist pages, playlists you didn't save): a few lookups.
+    for (const e of out.filter((x) => !x.title).slice(0, 8)) {
+      const [, type, id] = e.uri.split(':');
+      try {
+        if (type === 'playlist') Object.assign(e, entryOf('playlist', { ...(await apiJson(`/playlists/${id}?fields=name,images,owner(display_name),uri`)), uri: e.uri }));
+        else if (type === 'artist') Object.assign(e, entryOf('artist', await apiJson(`/artists/${id}`)));
+        else if (type === 'show') Object.assign(e, entryOf('show', await apiJson(`/shows/${id}`)));
+      } catch (err) {
+        note('home lookup', err);
+      }
+    }
+    return out.filter((e) => e.title);
+  }
+
+  async function ensureHome(force = false) {
+    if (data.loading.has('home') || (!force && data.home && Date.now() - data.homeAt < STALE_MS)) return;
+    if (!force && data.homeError && Date.now() - data.homeErrorAt < RETRY_MS) return; // no request storm on errors
+    if (!auth.headers.authorization) return;
+    data.loading.add('home');
+    try {
+      const playlists = await loadPlaylists(100);
+      data.lib.playlists = playlists;
+      data.libAt.playlists = Date.now();
+      let recents = [];
+      try {
+        recents = await loadRecents(playlists);
+      } catch (err) {
+        note('recently played', err); // Home still shows your playlists
+      }
+      data.home = { recents, playlists };
+      data.homeAt = Date.now();
+      data.homeError = null;
+    } catch (err) {
+      data.homeError = String(err && err.message ? err.message : err);
+      data.homeErrorAt = Date.now();
+      note('home', err);
+    } finally {
+      data.loading.delete('home');
+      renderScreens();
+    }
+  }
+
+  async function ensureLibrary(kind, force = false) {
+    if (data.loading.has(kind) || (!force && data.lib[kind] && Date.now() - (data.libAt[kind] || 0) < STALE_MS)) return;
+    if (!force && data.libError[kind] && Date.now() - (data.libErrorAt[kind] || 0) < RETRY_MS) return;
+    if (!auth.headers.authorization) return;
+    data.loading.add(kind);
+    try {
+      data.lib[kind] = await loadLibrary(kind);
+      data.libAt[kind] = Date.now();
+      data.libError[kind] = null;
+    } catch (err) {
+      data.libError[kind] = String(err && err.message ? err.message : err);
+      data.libErrorAt[kind] = Date.now();
+      note('library', err);
+    } finally {
+      data.loading.delete(kind);
+      renderScreens();
+    }
+  }
+
+  let screens = null; // { tabs, home, library, sidePanel }
+  let libraryKind = 'playlists';
+  let libraryShown = false;
+
+  function openEntry(entry) {
+    const path = entry.path || uriToPath(entry.uri);
+    if (!path) return;
+    setLibraryShown(false);
+    navigate(path);
+  }
+
+  function tileFor(entry, cls) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = cls;
+    const art = document.createElement(entry.liked ? 'span' : 'img');
+    art.className = `hl-tile-art${entry.round ? ' hl-tile-round' : ''}${entry.liked ? ' hl-tile-liked' : ''}`;
+    if (entry.liked) art.append(svgIcon('heart'));
+    else {
+      art.alt = '';
+      art.loading = 'lazy';
+      if (entry.img) art.src = entry.img;
+    }
+    const text = document.createElement('span');
+    text.className = 'hl-tile-text';
+    const title = document.createElement('span');
+    title.className = 'hl-title';
+    title.textContent = entry.title;
+    const sub = document.createElement('span');
+    sub.className = 'hl-artist';
+    sub.textContent = entry.sub || '';
+    text.append(title, sub);
+    btn.append(art, text);
+    btn.addEventListener('click', () => openEntry(entry));
+    return btn;
+  }
+
+  function sectionHead(text) {
+    const h = document.createElement('h2');
+    h.className = 'hl-screen-head';
+    h.textContent = text;
+    return h;
+  }
+
+  function messageBox(text, actionText, action) {
+    const box = document.createElement('div');
+    box.className = 'hl-screen-msg';
+    const p = document.createElement('p');
+    p.textContent = text;
+    box.append(p);
+    if (actionText) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hl-btn';
+      b.textContent = actionText;
+      b.addEventListener('click', action);
+      box.append(b);
+    }
+    return box;
+  }
+
+  function renderHome(el) {
+    const key = `${data.homeAt}|${data.homeError}|${data.loading.has('home')}|${el.clientHeight}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.textContent = '';
+    if (!data.home) {
+      if (data.homeError) {
+        el.append(messageBox(`Couldn't load your music (${data.homeError.slice(0, 60)}).`, 'Show Spotify\'s Home', () => updateSettings({ heartlineHome: false })));
+      } else {
+        el.append(sectionHead('Jump back in'));
+        const grid = document.createElement('div');
+        grid.className = 'hl-grid';
+        for (let i = 0; i < 8; i++) {
+          const ph = document.createElement('div');
+          ph.className = 'hl-tile hl-tile-placeholder';
+          grid.append(ph);
+        }
+        el.append(grid);
+      }
+      return;
+    }
+    // Fit the screen, no scrolling: rows of two 56 px tiles, 8 px apart, under two headers.
+    const rowsFit = Math.max(4, Math.floor((el.clientHeight - 2 * 48 - 24) / 64) || 8);
+    const playlists = data.home.playlists.filter((p) => !data.home.recents.slice(0, rowsFit * 2).some((r) => r.uri === p.uri));
+    const recentRows = playlists.length ? Math.max(2, Math.ceil(rowsFit * 0.6)) : rowsFit;
+    const recent = [LIKED, ...data.home.recents].slice(0, recentRows * 2);
+    el.append(sectionHead('Jump back in'));
+    const g1 = document.createElement('div');
+    g1.className = 'hl-grid';
+    recent.forEach((e) => g1.append(tileFor(e, 'hl-tile')));
+    el.append(g1);
+    const listRows = rowsFit - Math.ceil(recent.length / 2);
+    if (listRows > 0 && playlists.length) {
+      el.append(sectionHead('Your playlists'));
+      const g2 = document.createElement('div');
+      g2.className = 'hl-grid';
+      playlists.slice(0, listRows * 2).forEach((e) => g2.append(tileFor(e, 'hl-tile')));
+      el.append(g2);
+    }
+  }
+
+  const LIBRARY_KINDS = [['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['podcasts', 'Podcasts']];
+
+  function renderLibrary(el) {
+    const kind = libraryKind;
+    const key = `${kind}|${data.libAt[kind]}|${data.libError[kind]}|${data.loading.has(kind)}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.textContent = '';
+    const head = document.createElement('div');
+    head.className = 'hl-lib-head';
+    const title = document.createElement('h1');
+    title.textContent = 'Your Library';
+    head.append(title);
+    const chips = document.createElement('div');
+    chips.className = 'hl-chips';
+    chips.setAttribute('role', 'tablist');
+    for (const [k, label] of LIBRARY_KINDS) {
+      const c = document.createElement('button');
+      c.type = 'button';
+      c.className = 'hl-chip';
+      c.setAttribute('role', 'tab');
+      c.setAttribute('aria-selected', k === kind ? 'true' : 'false');
+      c.textContent = label;
+      c.addEventListener('click', () => {
+        libraryKind = k;
+        ensureLibrary(k);
+        renderScreens();
+      });
+      chips.append(c);
+    }
+    head.append(chips);
+    el.append(head);
+    const list = document.createElement('div');
+    list.className = 'hl-list';
+    if (kind === 'playlists') list.append(tileFor(LIKED, 'hl-row-item'));
+    const items = data.lib[kind];
+    if (items) {
+      items.forEach((e) => list.append(tileFor(e, 'hl-row-item')));
+      if (!items.length && kind !== 'playlists') list.append(messageBox(`No ${kind} saved yet.`));
+    } else if (data.libError[kind]) {
+      list.append(messageBox(`Couldn't load your ${kind} (${data.libError[kind].slice(0, 60)}).`, 'Try again', () => ensureLibrary(kind, true)));
+    } else {
+      for (let i = 0; i < 6; i++) {
+        const ph = document.createElement('div');
+        ph.className = 'hl-row-item hl-tile-placeholder';
+        list.append(ph);
+      }
+    }
+    el.append(list);
+  }
+
+  function buildScreens() {
+    const tabs = document.createElement('nav');
+    tabs.id = 'hl-tabs';
+    tabs.setAttribute('aria-label', 'Heartline');
+    const tab = (id, label, icon, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'hl-tab';
+      b.dataset.tab = id;
+      b.append(svgIcon(icon));
+      const span = document.createElement('span');
+      span.textContent = label;
+      b.append(span);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        onClick();
+      });
+      tabs.append(b);
+    };
+    tab('home', 'Home', 'home', () => {
+      setLibraryShown(false);
+      if (location.pathname !== '/') navigate('/');
+      else ensureHome(true);
+    });
+    tab('search', 'Search', 'search', () => {
+      setLibraryShown(false);
+      if (!location.pathname.startsWith('/search')) navigate('/search');
+      setTimeout(() => {
+        const input = document.querySelector('#global-nav-bar input, [data-testid="search-input"]');
+        if (input) input.focus();
+      }, 250);
+    });
+    tab('library', 'Library', 'library', () => setLibraryShown(!libraryShown));
+    tab('heartline', 'Heartline', 'heart', () => openPanel());
+    const home = document.createElement('div');
+    home.id = 'hl-home';
+    home.className = 'hl-screen';
+    home.setAttribute('role', 'region');
+    home.setAttribute('aria-label', 'Home');
+    const library = document.createElement('div');
+    library.id = 'hl-library';
+    library.className = 'hl-screen';
+    library.setAttribute('role', 'region');
+    library.setAttribute('aria-label', 'Your Library');
+    const sideBar = document.createElement('div');
+    sideBar.id = 'hl-side-bar';
+    const sideClose = makeButton('', 'Close', 'close', () => setSidePanel(false));
+    sideBar.append(sideClose);
+    return { tabs, home, library, sideBar };
+  }
+
+  function setLibraryShown(shown) {
+    if (libraryShown === shown) return;
+    libraryShown = shown;
+    if (shown) ensureLibrary(libraryKind);
+    renderScreens();
+  }
+
+  function homeWanted() {
+    // Signed out, Spotify's page still has an anonymous token; there's no library to show.
+    return PHONE() && settings.heartlineHome && location.pathname === '/' && !!auth.headers.authorization &&
+      !document.querySelector('[data-testid="login-button"]');
+  }
+
+  function renderScreens() {
+    const root = document.documentElement;
+    const on = PHONE() && !!document.getElementById('main-view') && !!document.body;
+    if (root.classList.contains('hl-tabs') !== on) root.classList.toggle('hl-tabs', on);
+    if (!on) return;
+    if (!screens) screens = buildScreens();
+    for (const el of [screens.tabs, screens.home, screens.library, screens.sideBar]) if (!el.isConnected) document.body.append(el);
+    const showHome = homeWanted() && !libraryShown;
+    screens.home.hidden = !showHome;
+    screens.library.hidden = !libraryShown;
+    if (showHome) {
+      ensureHome();
+      renderHome(screens.home);
+    }
+    if (libraryShown) renderLibrary(screens.library);
+    const active = libraryShown ? 'library' : location.pathname === '/' ? 'home' : location.pathname.startsWith('/search') ? 'search' : '';
+    for (const b of screens.tabs.querySelectorAll('.hl-tab')) setAttr(b, 'aria-current', b.dataset.tab === active ? 'page' : null);
+  }
+
+  // Queue and devices open in Spotify's right-hand panel; on a phone it's shown full screen.
+  function setSidePanel(open) {
+    const root = document.documentElement;
+    document.querySelectorAll('[data-hl-side-active]').forEach((el) => {
+      if (!open) el.removeAttribute('data-hl-side-active');
+    });
+    if (!open) {
+      root.classList.remove('hl-side-open');
+      return;
+    }
+    const sides = [...document.querySelectorAll('[data-hl-shell] > [data-hl-slot="side"]')];
+    const panel = sides.sort((a, b) => textOf(b).length - textOf(a).length)[0];
+    if (!panel || !textOf(panel)) return false;
+    panel.setAttribute('data-hl-side-active', '');
+    root.classList.add('hl-side-open');
+    return true;
+  }
+
+  function openSpotifyPanel(selector) {
+    if (!clickControl(selector)) return;
+    setSheetOpen(false);
+    // Spotify fills its panel after the click; a popover (devices, sometimes) needs nothing from us.
+    setTimeout(() => setSidePanel(true), 350);
   }
 
   /** Spotify can rewrite <html>'s classes; put ours back. */
@@ -1884,7 +2341,7 @@
   // ------------------------------------------------------------------- start
 
   // Changes inside Heartline's own UI (the phone player ticking, the panel) need no rescan.
-  const OWN_UI = '#hl-mini, #hl-sheet, .hl-panel';
+  const OWN_UI = '#hl-mini, #hl-sheet, .hl-panel, #hl-tabs, #hl-home, #hl-library, #hl-side-bar';
   const observer = new MutationObserver((records) => {
     if (records.every((r) => {
       const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
@@ -1905,6 +2362,7 @@
     });
     scheduleScan();
     if (IN_APP) setInterval(postState, 1000);
+    if (ANDROID) window.addEventListener('resize', scheduleScan);
     if (ANDROID) setInterval(() => {
       if (document.documentElement.classList.contains('hl-mini-on')) renderPlayer();
     }, 500);
@@ -1923,6 +2381,7 @@
       runCommand,
       diagnosticText,
       _layoutPhone: layoutPhone,
+      _navigate: navigate,
       isSaved: (uri) => (saved.has(uri) ? saved.get(uri) : null),
       _scanNow: scan,
       _trackUriFromHref: trackUriFromHref,

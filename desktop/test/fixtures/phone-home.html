@@ -118,6 +118,7 @@
   // Preview in a browser: ?android runs the page script as the Android app does.
   if (typeof location !== 'undefined' && /[?&]android\b/.test(location.search)) {
     const sheet = location.hash === '#sheet';
+    const lib = location.hash === '#library';
     const src = new URL('../../../extension/heartline.js', location.href).href;
     history.replaceState(null, '', '/'); // Home
 
@@ -130,11 +131,20 @@
         const uris = (body.variables && body.variables.uris) || [];
         return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved: true } })) } }) };
       }
+      const names = ['DeepDive · Pop Smoke', 'DeepDive · IDK', 'Workout', 'Road trip', 'Punk', 'Hardcore 2026', 'Chill', 'Gym', 'Sad boy hours', 'Old school'];
+      if (u.includes('/v1/me/playlists')) {
+        return { ok: true, status: 200, json: async () => ({ items: names.map((n, i) => ({ uri: `spotify:playlist:P${i}`, name: n, images: [], owner: { display_name: 'Joseph' } })), next: null }) };
+      }
+      if (u.includes('/v1/me/player/recently-played')) {
+        const albums = ['Ugly', 'good kid, m.A.A.d city', 'Nevermind', 'The Black Parade', 'Enema of the State'];
+        return { ok: true, status: 200, json: async () => ({ items: albums.map((n, i) => ({ track: { album: { uri: `spotify:album:A${i}`, name: n, images: [], artists: [{ name: 'x' }] } }, context: { uri: `spotify:album:A${i}` } })) }) };
+      }
       return { ok: true, status: 204, json: async () => null };
     };
     const s = document.createElement('script');
     s.src = src;
     s.onload = () => {
+      if (lib) setTimeout(() => document.querySelector('#hl-tabs [data-tab="library"]').click(), 300);
       if (sheet) setTimeout(() => document.querySelector('.hl-mini-open') && document.querySelector('.hl-mini-open').click(), 300);
       return window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: '{}' });
     };
