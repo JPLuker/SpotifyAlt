@@ -1290,6 +1290,17 @@ html.hl-side-open {
   --panel-width: 100vw !important;
 }
 
+html.hl-phone.hl-side-open [data-hl-panel-path] {
+  display: block !important;
+  position: static !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  visibility: visible !important;
+  transform: none !important;
+}
+
 html.hl-phone.hl-side-open [data-hl-side-active] > *,
 html.hl-phone.hl-side-open [data-hl-side-active] > * > * {
   width: 100% !important;
@@ -1464,4 +1475,29 @@ html.hl-hide-upsell a[href*='/download?'] {
 /* Queue stays at the right even when there's no Devices button. */
 .hl-sheet-extras .hl-pbtn[aria-label='Queue'] {
   margin-left: auto;
+}
+
+/* Start-up (Android): the canvas and a heart until Heartline's player and Home are ready, so
+   Spotify's own bar doesn't flash first. heartline.js removes hl-booting (10 s at most). */
+html.hl-booting body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  background: var(--hl-canvas) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ededea' d='M12 20.4C6.6 16.7 2.6 13 2.6 8.9a4.7 4.7 0 0 1 4.7-4.7c1.9 0 3.6 1 4.7 2.7 1.1-1.7 2.8-2.7 4.7-2.7a4.7 4.7 0 0 1 4.7 4.7c0 4.1-4 7.8-9.4 11.5z'/%3E%3C/svg%3E") center / 40px no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html.hl-booting body::after {
+    animation: hl-boot-pulse 1.1s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes hl-boot-pulse {
+  from {
+    background-size: 36px;
+  }
+  to {
+    background-size: 44px;
+  }
 }

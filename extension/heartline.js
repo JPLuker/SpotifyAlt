@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.11';
+  const VERSION = '0.3.12';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -126,6 +126,20 @@
   }
 
   // ---------------------------------------------------------------- utilities
+
+  // Heartline's state classes on <html> (hl-phone, hl-mini-on, hl-side-open…). Spotify rewrites
+  // <html>'s class list at times, which dropped the queue panel the moment it opened (0x0 in
+  // Joseph's diagnostics); ensureRootClasses() puts these back, on every rescan and as soon as
+  // the class list changes.
+  const rootFlags = new Map();
+  function flag(name, on) {
+    rootFlags.set(name, !!on);
+    const root = document.documentElement;
+    if (root && root.classList.contains(name) !== !!on) root.classList.toggle(name, !!on);
+  }
+  function hasFlag(name) {
+    return rootFlags.get(name) === true;
+  }
 
   const warned = new Set();
   function warnOnce(key, ...args) {
@@ -381,6 +395,8 @@
   const CONNECT_STATE = /^https:\/\/[a-z0-9-]+\.spotify\.com\/connect-state\/v1\//;
 
   function trackFromCluster(json) {
+    const ps = json && (json.player_state || (json.cluster && json.cluster.player_state));
+    if (ps && ps.options && typeof ps.options === 'object') playerOptions = ps.options;
     const uri = json && (json.player_state || (json.cluster && json.cluster.player_state) || {}).track;
     const value = uri && uri.uri;
     if (isTrackUri(value) && value !== dealerTrackUri) {
@@ -461,6 +477,8 @@
 
   // The player's live state arrives over the "dealer" WebSocket.
   let dealerTrackUri = null;
+  // Shuffle and repeat as the player reports them (the live shuffle button is just "Shuffle").
+  let playerOptions = null;
   if (typeof window.WebSocket === 'function') {
     const PageWebSocket = window.WebSocket;
     const HeartlineWebSocket = function WebSocket(...args) {
@@ -484,6 +502,8 @@
     }
     const payloads = Array.isArray(msg?.payloads) ? msg.payloads : [];
     for (const p of payloads) {
+      const opts = p?.cluster?.player_state?.options;
+      if (opts && typeof opts === 'object') playerOptions = opts;
       const uri = p?.cluster?.player_state?.track?.uri;
       if (typeof uri === 'string') {
         const next = isTrackUri(uri) ? uri : null;
@@ -825,6 +845,7 @@
 
   function scan() {
     ensureRootClasses();
+    checkBoot();
     if (PHONE()) layoutPhone();
     applyShelves();
     markBloat();
@@ -1502,7 +1523,7 @@
     const root = document.documentElement;
     // Only rearrange the desktop player's markup; leave anything else (e.g. Spotify's phone site) alone.
     const on = PHONE() && !!document.getElementById('main-view');
-    root.classList.toggle('hl-phone', on);
+    flag('hl-phone', on);
     if (!on) {
       root.classList.remove('hl-library-open');
       renderPlayer();
@@ -1520,7 +1541,7 @@
       const bar = shell.querySelector(':scope > [data-hl-slot="bar"]');
       const navH = `${nav ? Math.ceil(nav.getBoundingClientRect().bottom) : 0}px`;
       if (root.style.getPropertyValue('--hl-nav-h') !== navH) root.style.setProperty('--hl-nav-h', navH);
-      if (!root.classList.contains('hl-mini-on')) {
+      if (!hasFlag('hl-mini-on')) {
         const barH = `${bar ? Math.ceil(window.innerHeight - bar.getBoundingClientRect().top) : 0}px`;
         if (root.style.getPropertyValue('--hl-bar-h') !== barH) root.style.setProperty('--hl-bar-h', barH);
       }
@@ -1670,15 +1691,17 @@
   function shuffleState(btn) {
     const label = btn.getAttribute('aria-label') || '';
     const checked = btn.getAttribute('aria-checked');
-    const on = checked === 'true' || (checked === null && /^disable/i.test(label));
+    const on = playerOptions && typeof playerOptions.shuffling_context === 'boolean' ? playerOptions.shuffling_context :
+      checked === 'true' || (checked === null && /^disable/i.test(label));
     return { on, label: on ? 'Shuffle on' : 'Shuffle off', disabled: !!btn.disabled };
   }
 
   function repeatState(btn) {
     const label = btn.getAttribute('aria-label') || '';
     const checked = btn.getAttribute('aria-checked');
-    const one = checked === 'mixed' || /^disable repeat/i.test(label);
-    const all = !one && (checked === 'true' || /repeat one/i.test(label));
+    const known = playerOptions && typeof playerOptions.repeating_track === 'boolean';
+    const one = known ? playerOptions.repeating_track : checked === 'mixed' || /^disable repeat/i.test(label);
+    const all = known ? !one && !!playerOptions.repeating_context : !one && (checked === 'true' || /repeat one/i.test(label));
     return { on: one || all, one, label: one ? 'Repeat one' : all ? 'Repeat all' : 'Repeat off', disabled: !!btn.disabled };
   }
 
@@ -1786,6 +1809,18 @@
     }
   }
 
+  /** Shuffle / repeat: press Spotify's button and log what changed (label, player state). */
+  function pressToggle(selector, what) {
+    const btn = document.querySelector(selector);
+    const before = `${btn ? btn.getAttribute('aria-label') : 'none'} ${JSON.stringify(playerOptions || {})}`;
+    const pressed = clickControl(selector);
+    setTimeout(() => {
+      const b = document.querySelector(selector);
+      note('control', `${what}: ${pressed ? 'pressed' : 'no button'}; before ${before.slice(0, 160)}; after ${b ? b.getAttribute('aria-label') : 'none'} ${JSON.stringify(playerOptions || {}).slice(0, 160)}`);
+      renderPlayer();
+    }, 900);
+  }
+
   let player = null; // { mini, sheet, parts }
   let hadTrack = false;
 
@@ -1878,11 +1913,11 @@
     seek.append(parts.range, times);
     const ctrls = document.createElement('div');
     ctrls.className = 'hl-sheet-controls';
-    parts.shuffle = makeButton('hl-pbtn-toggle', 'Shuffle', 'shuffle', () => clickControl(CTRL.shuffle));
+    parts.shuffle = makeButton('hl-pbtn-toggle', 'Shuffle', 'shuffle', () => pressToggle(CTRL.shuffle, 'shuffle'));
     parts.prev = makeButton('', 'Previous', 'previous', () => clickControl(SEL.previous));
     parts.play = makeButton('hl-pbtn-play hl-pbtn-big', 'Play', 'play', () => clickControl(SEL.playPause));
     parts.next = makeButton('', 'Next', 'next', () => clickControl(SEL.next));
-    parts.repeat = makeButton('hl-pbtn-toggle', 'Repeat', 'repeat', () => clickControl(CTRL.repeat));
+    parts.repeat = makeButton('hl-pbtn-toggle', 'Repeat', 'repeat', () => pressToggle(CTRL.repeat, 'repeat'));
     ctrls.append(parts.shuffle, parts.prev, parts.play, parts.next, parts.repeat);
     const extras = document.createElement('div');
     extras.className = 'hl-sheet-extras';
@@ -1901,7 +1936,7 @@
     if (!player) return;
     if (player.sheet.hidden === !open) return;
     player.sheet.hidden = !open;
-    document.documentElement.classList.toggle('hl-sheet-open', open);
+    flag('hl-sheet-open', open);
     if (open) {
       renderPlayer();
       player.sheet.focus({ preventScroll: true });
@@ -1925,7 +1960,7 @@
     if (!ready) hadTrack = false;
     else if (st.title) hadTrack = true;
     const on = ready && hadTrack;
-    if (root.classList.contains('hl-mini-on') !== on) root.classList.toggle('hl-mini-on', on);
+    flag('hl-mini-on', on);
     if (!on) {
       if (player) setSheetOpen(false);
       return;
@@ -2374,7 +2409,7 @@
   function renderScreens() {
     const root = document.documentElement;
     const on = PHONE() && !!document.getElementById('main-view') && !!document.body;
-    if (root.classList.contains('hl-screens') !== on) root.classList.toggle('hl-screens', on);
+    flag('hl-screens', on);
     if (!on) return;
     if (!screens) screens = buildScreens();
     for (const el of [screens.top, screens.home, screens.library, screens.sideBar]) if (!el.isConnected) document.body.append(el);
@@ -2403,11 +2438,13 @@
 
   function closePanels() {
     const root = document.documentElement;
-    if (root.classList.contains('hl-popover-open')) {
+    if (hasFlag('hl-popover-open')) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     }
-    root.classList.remove('hl-side-open', 'hl-popover-open');
+    flag('hl-side-open', false);
+    flag('hl-popover-open', false);
     markOnly('data-hl-side-active', []);
+    markOnly('data-hl-panel-path', []);
     markOnly('data-hl-popover-host', []);
     markOnly('data-hl-popover', []);
   }
@@ -2427,6 +2464,31 @@
     return best;
   }
 
+  // Spotify's right-hand panel (Now Playing view, Queue, Connect to a device) is one element,
+  // #Desktop_PanelContainer_Id, wherever Spotify mounts it. On a phone it's shown full screen;
+  // the boxes around it are forced to the screen's size too (they're laid out for a column).
+  const PANEL_ID = 'Desktop_PanelContainer_Id';
+
+  function showSpotifyPanel(what) {
+    const panelEl = document.getElementById(PANEL_ID);
+    if (!panelEl || !(panelEl.textContent || '').trim()) return false;
+    const shell = document.querySelector('[data-hl-shell]');
+    let host = panelEl;
+    while (host.parentElement && host.parentElement !== shell && host.parentElement !== document.body) host = host.parentElement;
+    const path = [];
+    for (let el = panelEl.parentElement; el && el !== host; el = el.parentElement) path.push([el, '']);
+    closePanels();
+    markOnly('data-hl-side-active', [[host, '']]);
+    markOnly('data-hl-panel-path', [...path, [panelEl, '']]);
+    flag('hl-side-open', true);
+    setTimeout(() => {
+      const r = panelEl.getBoundingClientRect();
+      note('panel', `${what}: #${PANEL_ID} "${(panelEl.getAttribute('aria-label') || '').slice(0, 30)}" in ${host.getAttribute('data-hl-slot') || host.tagName.toLowerCase()}` +
+        ` shown ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)} html ${document.documentElement.classList.contains('hl-side-open') ? 'ok' : 'lost class'}`);
+    }, 400);
+    return true;
+  }
+
   function openSpotifyPanel(selector, what, retried = false) {
     const before = new Map(panelCandidates().map((el) => [el, sizeOf(el)]));
     const known = new WeakSet();
@@ -2441,6 +2503,7 @@
     }
     setSheetOpen(false);
     setTimeout(() => {
+      if (showSpotifyPanel(what)) return;
       if (location.pathname !== path) {
         note('panel', `${what}: page ${location.pathname} from ${path}`); // opened as a page; the page shows it
         return;
@@ -2466,14 +2529,14 @@
       closePanels();
       if (best.getAttribute('data-hl-slot') === 'side' || best.id === 'lyrics-cinema') {
         markOnly('data-hl-side-active', [[best, '']]);
-        root.classList.add('hl-side-open');
+        flag('hl-side-open', true);
       } else {
         // A popover (devices): Spotify places it beside the hidden bar, off screen. Show its
         // root as a sheet at the bottom.
         markOnly('data-hl-popover-host', [[best, '']]);
         const pop = newestRoot(best, known);
         if (pop) markOnly('data-hl-popover', [[pop, '']]);
-        root.classList.add('hl-popover-open');
+        flag('hl-popover-open', true);
       }
       setTimeout(() => {
         const shown = document.querySelector('[data-hl-popover], [data-hl-side-active]');
@@ -2493,7 +2556,7 @@
       panel.close();
       return reply(false);
     }
-    if (root.classList.contains('hl-popover-open') || root.classList.contains('hl-side-open')) {
+    if (hasFlag('hl-popover-open') || hasFlag('hl-side-open')) {
       closePanels();
       return reply(false);
     }
@@ -2517,6 +2580,7 @@
   function ensureRootClasses() {
     const root = document.documentElement;
     if (!root) return;
+    for (const [name, on] of rootFlags) if (root.classList.contains(name) !== on) root.classList.toggle(name, on);
     if (root.classList.contains('hl-qp') !== !!settings.restyle) root.classList.toggle('hl-qp', !!settings.restyle);
     if (root.classList.contains('hl-android') !== ANDROID) root.classList.toggle('hl-android', ANDROID);
     if (root.classList.contains('hl-hide-upsell') !== !!settings.hideUpsell) root.classList.toggle('hl-hide-upsell', !!settings.hideUpsell);
@@ -2655,9 +2719,35 @@
     scheduleState();
   });
 
+  // Start-up: a loading screen (canvas + heart) until Heartline's player and Home are up, so
+  // Spotify's own bar and Home don't flash first (Joseph, 2026-11-29). At most 10 s.
+  const bootAt = Date.now();
+  function checkBoot() {
+    if (!hasFlag('hl-booting')) return;
+    const elapsed = Date.now() - bootAt;
+    const main = document.getElementById('main-view');
+    const signedOut = !!document.querySelector('[data-testid="login-button"]');
+    const homeReady = !(settings.heartlineHome && location.pathname === '/') ||
+      !!(screens && !screens.home.hidden && screens.home.querySelector('.hl-tile:not(.hl-tile-placeholder)'));
+    const ready = main && (signedOut || (hasFlag('hl-mini-on') && homeReady));
+    if (ready || elapsed > 10000 || !PHONE()) flag('hl-booting', false);
+  }
+
   function start() {
+    if (ANDROID && settings.phoneLayout) flag('hl-booting', true);
     applySettings();
     if (ANDROID && !document.head) document.addEventListener('DOMContentLoaded', applyViewport, { once: true });
+    // Spotify rewriting <html>'s class list drops Heartline's state classes: restore at once.
+    let fixes = 0;
+    let fixWindow = 0;
+    new MutationObserver(() => {
+      const now = Date.now();
+      if (now - fixWindow > 1000) {
+        fixWindow = now;
+        fixes = 0;
+      }
+      if (fixes++ < 30) ensureRootClasses(); // never a tug of war with Spotify
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     observer.observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -2671,7 +2761,8 @@
     if (document.readyState === 'complete') later();
     else window.addEventListener('load', later, { once: true });
     if (ANDROID) setInterval(() => {
-      if (document.documentElement.classList.contains('hl-mini-on')) renderPlayer();
+      if (hasFlag('hl-mini-on')) renderPlayer();
+      checkBoot();
     }, 500);
   }
 

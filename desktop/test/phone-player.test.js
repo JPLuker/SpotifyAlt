@@ -33,7 +33,7 @@ function response(status, json, headers = {}) {
   return res;
 }
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null } = {}) {
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null, connectOptions = null } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -50,7 +50,7 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
     }
     calls.push({ url: href, body, method: init.method });
     if (scripts[href]) return response(200, scripts[href]);
-    if (connectTrack && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack } } });
+    if ((connectTrack || connectOptions) && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack || A }, options: connectOptions || {} } });
     if (fail && !href.includes('currently-playing')) return response(500, {});
     if (href.startsWith('https://api.spotify.com/')) {
       const api = webApi(href);
@@ -488,4 +488,61 @@ test('devices: the popover Spotify opens is found and shown as a sheet', async (
   assert.ok(d.documentElement.classList.contains('hl-popover-open'));
   assert.ok(d.querySelector('.pop').hasAttribute('data-hl-popover'), 'the new popover, not the layer');
   assert.ok(!d.querySelector('.existing').hasAttribute('data-hl-popover'));
+});
+
+test('Queue: Spotify\'s right panel (#Desktop_PanelContainer_Id) shows full screen, and survives Spotify rewriting <html> classes', async () => {
+  const html = HOME
+    .replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="control-button-queue" aria-label="Queue">q</button>volume</div>')
+    .replace('<div id="Desktop_LeftSidebar_Id">', '<div class="right-col"><div class="inner"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view"><p>Now playing view</p></aside></div></div><div id="Desktop_LeftSidebar_Id">');
+  const { d } = setup({ html });
+  await tick();
+  d.querySelector('[data-testid="control-button-queue"]').addEventListener('click', () => {
+    const p = d.getElementById('Desktop_PanelContainer_Id');
+    p.setAttribute('aria-label', 'Queue');
+    p.innerHTML = '<h2>Queue</h2><p>Next: Song B</p>';
+  });
+  d.querySelector('.hl-mini-open').click();
+  d.querySelector('#hl-sheet [aria-label="Queue"]').click();
+  await tick(600);
+  assert.ok(d.querySelector('.right-col').hasAttribute('data-hl-side-active'), 'the shell box holding the panel');
+  assert.ok(d.querySelector('.inner').hasAttribute('data-hl-panel-path'));
+  assert.ok(d.getElementById('Desktop_PanelContainer_Id').hasAttribute('data-hl-panel-path'));
+  d.documentElement.className = 'encore-dark-theme'; // what Spotify does at times
+  await tick(20);
+  const cls = d.documentElement.classList;
+  assert.ok(cls.contains('hl-side-open') && cls.contains('hl-phone') && cls.contains('hl-mini-on'), 'Heartline\'s classes are back');
+  await tick(500);
+  assert.match(d.defaultView.__heartline.diagnosticText(), /panel: queue: #Desktop_PanelContainer_Id "Queue"/);
+});
+
+test('shuffle and repeat state come from the player (the live shuffle button is just "Shuffle")', async () => {
+  const html = HOME.replace('<button data-testid="control-button-shuffle" aria-label="Enable shuffle" aria-checked="false">sh</button>', '<button aria-label="Shuffle">sh</button>');
+  const { w, d } = setup({ html, connectOptions: { shuffling_context: true, repeating_context: true, repeating_track: false } });
+  await signIn(w);
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  const [shuffle, repeat] = [...d.querySelectorAll('#hl-sheet .hl-pbtn-toggle')];
+  assert.equal(shuffle.getAttribute('aria-label'), 'Shuffle on');
+  assert.equal(repeat.getAttribute('aria-label'), 'Repeat all');
+  let pressed = 0;
+  d.querySelector('button[aria-label="Shuffle"]').addEventListener('click', () => pressed++);
+  shuffle.click();
+  await tick(1000);
+  assert.equal(pressed, 1);
+  assert.match(w.__heartline.diagnosticText(), /control: shuffle: pressed/);
+});
+
+test('start-up: a loading screen until Heartline\'s player is up; signed out it ends at once', async () => {
+  const html = HOME.replace(/<a data-testid="context-link"[^>]*>Ugly<\/a><br><a href="\/artist\/BUBBA">Bubba Sparxxx<\/a>/, '');
+  const { w, d } = setup({ html, storage: { 'heartline.settings': JSON.stringify({ heartlineHome: false, defaultsVersion: 2 }) } });
+  assert.ok(d.documentElement.classList.contains('hl-booting'), 'loading screen first');
+  await tick(150);
+  assert.ok(d.documentElement.classList.contains('hl-booting'), 'still loading: Spotify\'s bar has no track yet');
+  d.querySelector('[data-testid="now-playing-widget"] div').innerHTML = '<a data-testid="context-link" href="/album/X">Song</a><br><a href="/artist/Y">Band</a>';
+  await tick(700);
+  assert.ok(!d.documentElement.classList.contains('hl-booting'), 'gone once the player shows a track');
+  const out = setup({ html: HOME.replace('<div id="global-nav-bar">', '<div id="global-nav-bar"><button data-testid="login-button">Log in</button>') });
+  await tick(150);
+  assert.ok(!out.d.documentElement.classList.contains('hl-booting'), 'signed out: no wait');
+  void w;
 });
