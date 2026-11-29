@@ -1056,7 +1056,7 @@ html.hl-screens #hl-library-button {
 }
 
 html.hl-screens #global-nav-bar {
-  padding-right: 112px !important;
+  padding-right: 124px !important;
 }
 
 #hl-top,
@@ -1070,11 +1070,13 @@ html.hl-screens #hl-top {
   gap: 4px;
   position: fixed;
   z-index: 46;
-  top: calc((var(--hl-nav-h, 56px) - 44px) / 2);
+  top: calc((var(--hl-nav-h, 56px) - 48px) / 2);
   right: 12px;
 }
 
 .hl-top-btn {
+  width: 48px;
+  height: 48px;
   color: var(--hl-text);
   background: var(--hl-surface-2);
 }
@@ -1107,10 +1109,7 @@ html.hl-screens .hl-screen:not([hidden]) {
   font: 400 14px/20px var(--hl-font);
 }
 
-/* Home fits the screen (renderHome counts the rows), so it doesn't scroll. */
-html.hl-screens #hl-home:not([hidden]) {
-  overflow: hidden;
-}
+/* Home is a fixed set of sections (renderHome): it scrolls, but it ends. */
 
 .hl-screen-head {
   margin: 16px 0 12px;
@@ -1277,6 +1276,20 @@ html.hl-screens #hl-home:not([hidden]) {
 }
 
 /* Spotify's right panel (queue, devices) as a full screen, with a close bar. */
+/* The panel is laid out for Spotify's right-hand column; on a phone it's the whole width. */
+html.hl-side-open {
+  --right-sidebar-width: 100vw !important;
+  --panel-width: 100vw !important;
+}
+
+html.hl-phone.hl-side-open [data-hl-side-active] > *,
+html.hl-phone.hl-side-open [data-hl-side-active] > * > * {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  visibility: visible !important;
+}
+
 html.hl-phone.hl-side-open [data-hl-side-active] {
   display: block !important;
   position: fixed !important;
@@ -1308,7 +1321,24 @@ html.hl-side-open #hl-side-bar {
   color: var(--hl-text);
 }
 
-/* A Spotify popover (devices, sometimes) anchored to the hidden bar: shown as a bottom sheet. */
+/* A Spotify popover (devices) anchored to the hidden bar: its root, as a bottom sheet. */
+html.hl-popover-open [data-hl-popover] {
+  position: fixed !important;
+  inset: auto 8px 8px 8px !important;
+  transform: none !important;
+  translate: none !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: 70vh !important;
+  overflow: auto !important;
+  z-index: 70 !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  border-radius: 12px;
+  box-shadow: var(--hl-shadow-2);
+}
+
+/* Older fallback when the root wasn't found. */
 html.hl-popover-open [data-hl-popover-host] :is([data-popper-placement], [role='dialog'], [role='menu'], [style*='translate']):not(:is([data-popper-placement], [role='dialog'], [role='menu'], [style*='translate']) *) {
   position: fixed !important;
   inset: auto 8px 8px 8px !important;

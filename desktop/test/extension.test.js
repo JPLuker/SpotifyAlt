@@ -36,7 +36,7 @@ function setup({ library = { [A]: true, [B]: false }, fail = false, storage = {}
       return { ok: true, status: 200, json: async () => ({}) };
     }
     const body = JSON.parse(init.body);
-    const uris = (body.variables && body.variables.uris) || [];
+    const uris = (body.variables && (body.variables.uris || body.variables.libraryItemUris)) || [];
     calls.push({ url, op: body.operationName, hash: body.extensions?.persistedQuery?.sha256Hash, uris, headers: init.headers });
     if (fail || failOps.has(body.operationName)) return { ok: false, status: 500, json: async () => ({}) };
     let data = {};
@@ -272,7 +272,7 @@ test('now-playing heart finds the track from any link in the widget', async () =
   const w = dom.window;
   w.fetch = async (u, init) => {
     const body = JSON.parse(init.body || '{}');
-    const uris = (body.variables && body.variables.uris) || [];
+    const uris = (body.variables && (body.variables.uris || body.variables.libraryItemUris)) || [];
     return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved: true } })) } }) };
   };
   w.eval(SCRIPT);

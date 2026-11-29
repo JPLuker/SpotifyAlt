@@ -33,7 +33,7 @@ function response(status, json, headers = {}) {
   return res;
 }
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {} } = {}) {
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -50,6 +50,7 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
     }
     calls.push({ url: href, body, method: init.method });
     if (scripts[href]) return response(200, scripts[href]);
+    if (connectTrack && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack } } });
     if (fail && !href.includes('currently-playing')) return response(500, {});
     if (href.startsWith('https://api.spotify.com/')) {
       const api = webApi(href);
@@ -59,8 +60,9 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
     }
     const op = body && body.operationName;
     if (failOps.includes(op)) return response(500, {});
+    if (saveKey && /^(add|remove)/.test(op || '') && !body.variables[saveKey]) return response(400, {});
     if (op === 'libraryV3') return response(200, LIBRARY);
-    const uris = (body && body.variables && body.variables.uris) || [];
+    const uris = (body && body.variables && (body.variables.uris || body.variables.libraryItemUris)) || [];
     return response(200, { data: { lookup: uris.map(() => ({ data: { saved } })) } });
   };
   w.eval(SCRIPT);
@@ -204,7 +206,7 @@ test('phone player heart: ours when the lookup knows, toggles Liked Songs', asyn
   assert.equal(heart.getAttribute('aria-pressed'), 'true');
   heart.click();
   await tick();
-  assert.ok(calls.some((c) => c.body && c.body.operationName === 'removeFromLibrary' && c.body.variables.uris[0] === A));
+  assert.ok(calls.some((c) => c.body && c.body.operationName === 'removeFromLibrary' && (c.body.variables.libraryItemUris || c.body.variables.uris)[0] === A));
   assert.equal(d.querySelector('#hl-mini .hl-pbtn-like').getAttribute('aria-pressed'), 'false');
 });
 
@@ -236,18 +238,23 @@ test('signed out with a play button but no track: Spotify\'s bar stays', async (
   assert.ok(!d.documentElement.classList.contains('hl-mini-on'));
 });
 
-test('Heartline Home: Liked Songs, your Recents, your playlists; nothing recommended', async () => {
-  const { w, d, calls } = setup({ html: HOME_WITH_RECENTS });
+test('Heartline Home: Jump back in, Made for you, your playlists; recommendation shelves stay out', async () => {
+  const html = HOME_WITH_RECENTS.replace('<section id="big"', `<section id="more"><div class="head"><h2>More like J. Cole</h2><a href="/section/m">Show all</a></div><div class="grid">
+    <div class="card"><img alt="" src="https://i.scdn.co/image/m1"><a href="/playlist/M1">This Is J. Cole</a></div>
+    <div class="card"><img alt="" src="https://i.scdn.co/image/m2"><a href="/playlist/M2">Dreamville Radio</a></div></div></section><section id="big"`);
+  const { w, d, calls } = setup({ html });
   await signIn(w);
   await pageLoadsLibrary(w);
   const home = d.getElementById('hl-home');
   assert.ok(home && !home.hidden, 'Home shows');
+  const heads = [...home.querySelectorAll('.hl-screen-head')].map((h) => h.textContent);
+  assert.deepEqual(heads, ['Jump back in', 'Made for you', 'Your playlists']);
   const titles = [...home.querySelectorAll('.hl-tile .hl-title')].map((t) => t.textContent);
   assert.deepEqual(titles.slice(0, 4), ['Liked Songs', 'Recent Album', 'Playlist 2', 'Another Artist']);
+  assert.ok(titles.includes('Daily Mix 1'), 'your Made For mixes are in');
   assert.ok(titles.includes('Playlist 0'), 'your playlists follow');
-  assert.equal(titles.filter((t) => t === 'Playlist 2').length, 1, 'a recent playlist is not listed twice');
-  assert.equal(titles.filter((t) => t === 'Liked Songs').length, 1);
-  assert.ok(!titles.some((t) => /Daily Mix|Band|folder/i.test(t)), 'nothing from recommendation shelves, no nested artists, no folders');
+  assert.equal(titles.filter((t) => t === 'Playlist 2').length, 1, 'nothing listed twice');
+  assert.ok(!titles.some((t) => /J\. Cole|Dreamville|Band|folder/i.test(t)), '"More like …" stays out; no nested artists, no folders');
   assert.ok(!calls.some((c) => c.url.startsWith('https://api.spotify.com/v1/me/')), 'no Web API calls: the page\'s own data');
 });
 
@@ -384,4 +391,81 @@ test('Queue shows the panel that changed after the press, and Close hides it', a
   assert.ok(!d.querySelector('.old-panel').hasAttribute('data-hl-side-active'));
   d.querySelector('#hl-side-bar button').click();
   assert.ok(!d.documentElement.classList.contains('hl-side-open'));
+});
+
+test('save: a 400 for one list name retries with the other and remembers it', async () => {
+  const { w, calls } = setup({ saved: false, saveKey: 'uris' });
+  await signIn(w);
+  await tick(150);
+  assert.equal(await w.__heartline.runCommand('like'), true);
+  const saves = calls.filter((c) => c.body && c.body.operationName === 'addToLibrary');
+  assert.deepEqual(saves.map((c) => Object.keys(c.body.variables)[0]), ['libraryItemUris', 'uris']);
+  assert.match(w.__heartline.diagnosticText(), /save list key uris/);
+});
+
+test('start-up: the current song comes from Spotify\'s connect-state answer, before anything plays', async () => {
+  const html = HOME.replace('href="/album/UGLY?highlight=spotify:track:AAAAAAAAAAAAAAAAAAAAAA"', 'href="/album/UGLY"'); // the bar names no track
+  const C = 'spotify:track:CCCCCCCCCCCCCCCCCCCCCC';
+  const { w, d } = setup({ html, saved: true, connectTrack: C });
+  await signIn(w);
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(250);
+  assert.match(w.__heartline.diagnosticText(), new RegExp(`Now playing: ${C}`));
+  assert.equal(d.querySelector('#hl-mini .hl-pbtn-like').getAttribute('aria-pressed'), 'true', 'our heart, not Spotify\'s +');
+});
+
+test('Library: when the page never loaded its list, Heartline asks the way the page would', async () => {
+  const js = 'https://open.spotifycdn.com/cdn/build/web-player/web-player.lib.js';
+  const html = HOME.replace('</body>', `<script src="${js}"></script></body>`);
+  const { w, d, calls } = setup({ html, scripts: { [js]: `a=new r.l("libraryV3","query","${'c'.repeat(64)}",null);` } });
+  await signIn(w);
+  await tick(3300);
+  d.querySelector('#hl-top [data-top="library"]').click();
+  await tick(300);
+  const ask = calls.find((c) => c.body && c.body.operationName === 'libraryV3');
+  assert.ok(ask, 'a libraryV3 query went out');
+  assert.equal(ask.body.extensions.persistedQuery.sha256Hash, 'c'.repeat(64));
+  assert.ok(Array.isArray(ask.body.variables.features));
+  const rows = [...d.querySelectorAll('#hl-library .hl-row-item .hl-title')].map((t) => t.textContent);
+  assert.equal(rows[0], 'Liked Songs');
+  assert.ok(rows.includes('Playlist 3'));
+});
+
+test('now playing lookup: a 429 stops it until Retry-After (it looped on Joseph\'s phone)', async () => {
+  const html = HOME.replace('href="/album/UGLY?highlight=spotify:track:AAAAAAAAAAAAAAAAAAAAAA"', 'href="/album/UGLY"');
+  const { w, calls } = setup({ html, webApi: (u) => (u.includes('currently-playing') ? 429 : undefined) });
+  Object.defineProperty(w.navigator, 'mediaSession', { value: { metadata: { title: 'Ugly', artist: 'x', album: 'y', artwork: [] }, playbackState: 'playing' }, configurable: true });
+  await signIn(w);
+  for (let i = 0; i < 5; i++) {
+    w.__heartline._scanNow();
+    await tick(40);
+  }
+  assert.equal(calls.filter((c) => c.url.includes('currently-playing')).length, 1);
+});
+
+test('lyrics: mirrors Spotify\'s button, disabled when the song has none', async () => {
+  const html = HOME.replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="lyrics-button" aria-label="Looks like we don\'t have the lyrics for this song" disabled>L</button>volume</div>');
+  const { d } = setup({ html });
+  await tick();
+  const btn = d.querySelector('#hl-sheet [data-icon="lyrics"]');
+  assert.ok(btn && !btn.hidden);
+  assert.equal(btn.disabled, true);
+  assert.match(btn.getAttribute('aria-label'), /don't have the lyrics/);
+});
+
+test('devices: the popover Spotify opens is found and shown as a sheet', async () => {
+  const html = HOME
+    .replace('<div class="np-right">volume</div>', '<div class="np-right"><button aria-label="Connect to a device">D</button>volume</div>')
+    .replace('<div id="Desktop_LeftSidebar_Id">', '<div id="layer" style="position:absolute"><div class="existing">x</div></div><div id="Desktop_LeftSidebar_Id">');
+  const { d } = setup({ html });
+  await tick();
+  d.querySelector('button[aria-label="Connect to a device"]').addEventListener('click', () => {
+    d.getElementById('layer').insertAdjacentHTML('beforeend', '<div class="pop" style="transform: translate(900px, 2000px)"><h3>Connect to a device</h3><ul><li>This phone</li><li>Living room TV</li><li>Laptop speaker</li></ul></div>');
+  });
+  d.querySelector('.hl-mini-open').click();
+  d.querySelector('#hl-sheet [aria-label="Devices"]').click();
+  await tick(600);
+  assert.ok(d.documentElement.classList.contains('hl-popover-open'));
+  assert.ok(d.querySelector('.pop').hasAttribute('data-hl-popover'), 'the new popover, not the layer');
+  assert.ok(!d.querySelector('.existing').hasAttribute('data-hl-popover'));
 });

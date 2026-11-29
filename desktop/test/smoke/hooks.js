@@ -37,9 +37,9 @@ function install({ app, session, protocol, partition, getWindow, sendCommand, ou
       hash: body.extensions?.persistedQuery?.sha256Hash,
       auth: request.headers.get('authorization'),
       client: request.headers.get('client-token'),
-      uris: body.variables?.uris || [],
+      uris: body.variables?.uris || body.variables?.libraryItemUris || [],
     });
-    const uris = body.variables?.uris || [];
+    const uris = body.variables?.uris || body.variables?.libraryItemUris || [];
     let data;
     if (body.operationName === 'areEntitiesInLibrary') {
       data = { lookup: uris.map((u) => ({ data: { __typename: 'Track', saved: library.get(u) === true } })) };

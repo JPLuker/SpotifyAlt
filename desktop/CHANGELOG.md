@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.10] — 2026-11-29
+### Fixed
+- Saving to Liked Songs retries with the other list name when Spotify answers 400 (newer builds use `libraryItemUris`).
+- The current song is known at start-up from Spotify's connect-state answer and the v2 now-playing widget, so the heart shows before you press play.
+- The "currently playing" fallback no longer repeats while the Web API says 429.
+
 ## [0.3.9] — 2026-11-29
 ### Changed
 - Saving to Liked Songs reads the current query hashes from Spotify's scripts at start-up, so it works before the page has saved anything itself.
