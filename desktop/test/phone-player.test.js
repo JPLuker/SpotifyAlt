@@ -17,26 +17,23 @@ const tick = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 const windows = [];
 test.after(() => windows.forEach((w) => w.close()));
 
-const IMG = (n) => [{ url: `https://i.scdn.co/image/${n}`, width: 300, height: 300 }];
-const PLAYLISTS = Array.from({ length: 12 }, (_, i) => ({ uri: `spotify:playlist:P${i}`, name: `Playlist ${i}`, images: IMG(`p${i}`), owner: { display_name: 'Joseph' } }));
-function defaultApi(url) {
-  const u = new URL(url);
-  if (u.pathname === '/v1/me/playlists') return { items: PLAYLISTS, next: null };
-  if (u.pathname === '/v1/me/player/recently-played') {
-    return { items: [
-      { track: { album: { uri: 'spotify:album:AL1', name: 'Album One', images: IMG('a1'), artists: [{ name: 'Band' }] } }, context: { uri: 'spotify:album:AL1' } },
-      { track: { album: { uri: 'spotify:album:AL2', name: 'x', images: [] } }, context: { uri: 'spotify:playlist:P3' } },
-      { track: { album: { uri: 'spotify:album:AL3', name: 'x', images: [] } }, context: { uri: 'spotify:user:joseph:collection' } },
-      { track: { album: { uri: 'spotify:album:AL1', name: 'Album One', images: IMG('a1') } }, context: { uri: 'spotify:album:AL1' } },
-      { track: { album: { uri: 'spotify:album:AL4', name: 'x', images: [] } }, context: { uri: 'spotify:artist:AR1' } },
-    ] };
-  }
-  if (u.pathname === '/v1/artists/AR1') return { uri: 'spotify:artist:AR1', name: 'Some Artist', images: IMG('ar1') };
-  if (u.pathname === '/v1/me/albums') return { items: [{ album: { uri: 'spotify:album:AL9', name: 'Saved Album', images: IMG('a9'), artists: [{ name: 'X' }] } }] };
-  return undefined;
+const IMG = (n) => ({ sources: [{ url: `https://i.scdn.co/image/${n}`, width: 300, height: 300 }] });
+// The shape of Spotify's libraryV3 answer (the page fetches it for its sidebar).
+const LIBRARY = { data: { me: { libraryV3: { totalCount: 12, items: [
+  { item: { _uri: 'spotify:user:joseph:collection', data: { __typename: 'PseudoPlaylist', uri: 'spotify:user:joseph:collection', name: 'Liked Songs', count: 900 } } },
+  ...Array.from({ length: 8 }, (_, i) => ({ item: { data: { __typename: 'Playlist', uri: `spotify:playlist:P${i}`, name: `Playlist ${i}`, images: { items: [IMG(`p${i}`)] }, ownerV2: { data: { name: 'Joseph' } } } } })),
+  { item: { data: { __typename: 'Album', uri: 'spotify:album:AL9', name: 'Saved Album', coverArt: IMG('a9'), artists: { items: [{ uri: 'spotify:artist:NESTED', profile: { name: 'Band' } }] } } } },
+  { item: { data: { __typename: 'Artist', uri: 'spotify:artist:AR1', profile: { name: 'Some Artist' }, visuals: { avatarImage: IMG('ar1') } } } },
+  { item: { data: { __typename: 'Folder', uri: 'spotify:user:joseph:folder:F1', name: 'A folder' } } },
+] } } } };
+
+function response(status, json, headers = {}) {
+  const res = { ok: status >= 200 && status < 300, status, json: async () => json, text: async () => (typeof json === 'string' ? json : JSON.stringify(json)), headers: { get: (k) => headers[k.toLowerCase()] ?? null } };
+  res.clone = () => res;
+  return res;
 }
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = defaultApi } = {}) {
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {} } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -44,21 +41,49 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
   if (platform) w.__HEARTLINE_PLATFORM__ = platform;
   const calls = [];
   w.fetch = async (u, init = {}) => {
-    calls.push({ url: String(u), body: init.body ? JSON.parse(init.body) : null, method: init.method });
-    if (fail && !String(u).includes('currently-playing')) return { ok: false, status: 500, json: async () => ({}) };
-    if (String(u).startsWith('https://api.spotify.com/')) {
-      const api = webApi(String(u));
-      if (api === undefined) return { ok: true, status: 204, json: async () => null };
-      if (api === 500) return { ok: false, status: 500, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => api };
+    const href = String(u);
+    let body = null;
+    try {
+      body = init.body ? JSON.parse(init.body) : null;
+    } catch (err) {
+      body = null;
     }
-    const body = JSON.parse(init.body || '{}');
-    const uris = (body.variables && body.variables.uris) || [];
-    return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved } })) } }) };
+    calls.push({ url: href, body, method: init.method });
+    if (scripts[href]) return response(200, scripts[href]);
+    if (fail && !href.includes('currently-playing')) return response(500, {});
+    if (href.startsWith('https://api.spotify.com/')) {
+      const api = webApi(href);
+      if (api === undefined) return response(204, null);
+      if (typeof api === 'number') return response(api, {}, api === 429 ? { 'retry-after': '120' } : {});
+      return response(200, api);
+    }
+    const op = body && body.operationName;
+    if (failOps.includes(op)) return response(500, {});
+    if (op === 'libraryV3') return response(200, LIBRARY);
+    const uris = (body && body.variables && body.variables.uris) || [];
+    return response(200, { data: { lookup: uris.map(() => ({ data: { saved } })) } });
   };
   w.eval(SCRIPT);
   return { w, d: w.document, calls };
 }
+
+/** The page loading its own library list, as Spotify does for its sidebar. */
+async function pageLoadsLibrary(w) {
+  await w.fetch('https://api-partner.spotify.com/pathfinder/v2/query', {
+    method: 'POST',
+    headers: { authorization: 'Bearer T' },
+    body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 }, extensions: { persistedQuery: { version: 1, sha256Hash: 'f'.repeat(64) } } }),
+  });
+  await tick(150);
+}
+
+const RECENTS_SHELF = `<section id="recents"><div class="head"><h2>Jump back in</h2><a href="/section/recents">Show all</a></div><div class="grid">
+  <div class="card"><img alt="" src="https://i.scdn.co/image/r1"><a href="/album/R1">Recent Album</a><p>Band</p></div>
+  <div class="card"><img alt="" src="https://i.scdn.co/image/p2"><a href="/playlist/P2">Playlist 2</a><p>Joseph</p></div>
+  <div class="card"><img alt="" src="https://i.scdn.co/image/ar2"><a href="/artist/AR2">Another Artist</a><p>Artist</p></div>
+  <div class="card"><img alt="" src="https://i.scdn.co/image/liked"><a href="/collection/tracks">Liked Songs</a><p>Playlist</p></div>
+</div></section>`;
+const HOME_WITH_RECENTS = HOME.replace('<section id="big"', `${RECENTS_SHELF}<section id="big"`);
 
 async function signIn(w) {
   await w.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: '{}' });
@@ -211,66 +236,116 @@ test('signed out with a play button but no track: Spotify\'s bar stays', async (
   assert.ok(!d.documentElement.classList.contains('hl-mini-on'));
 });
 
-test('Heartline Home: Liked Songs, what you played, your playlists; nothing from Spotify\'s Home', async () => {
-  const { w, d } = setup();
+test('Heartline Home: Liked Songs, your Recents, your playlists; nothing recommended', async () => {
+  const { w, d, calls } = setup({ html: HOME_WITH_RECENTS });
   await signIn(w);
-  await tick(200);
+  await pageLoadsLibrary(w);
   const home = d.getElementById('hl-home');
   assert.ok(home && !home.hidden, 'Home shows');
   const titles = [...home.querySelectorAll('.hl-tile .hl-title')].map((t) => t.textContent);
-  assert.deepEqual(titles.slice(0, 4), ['Liked Songs', 'Album One', 'Playlist 3', 'Some Artist']);
+  assert.deepEqual(titles.slice(0, 4), ['Liked Songs', 'Recent Album', 'Playlist 2', 'Another Artist']);
   assert.ok(titles.includes('Playlist 0'), 'your playlists follow');
-  assert.equal(titles.filter((t) => t === 'Playlist 3').length, 1, 'a recent playlist is not listed twice');
-  assert.ok(!titles.some((t) => /Daily Mix|Radio/.test(t)), 'no shelves from Spotify\'s Home');
-  assert.equal(d.querySelector('#hl-tabs [aria-current="page"]').dataset.tab, 'home');
+  assert.equal(titles.filter((t) => t === 'Playlist 2').length, 1, 'a recent playlist is not listed twice');
+  assert.equal(titles.filter((t) => t === 'Liked Songs').length, 1);
+  assert.ok(!titles.some((t) => /Daily Mix|Band|folder/i.test(t)), 'nothing from recommendation shelves, no nested artists, no folders');
+  assert.ok(!calls.some((c) => c.url.startsWith('https://api.spotify.com/v1/me/')), 'no Web API calls: the page\'s own data');
 });
 
 test('opening a tile moves Spotify\'s page in place (history entry + popstate), no reload', async () => {
-  const { w, d } = setup();
+  const { w, d } = setup({ html: HOME_WITH_RECENTS });
   await signIn(w);
-  await tick(200);
+  await pageLoadsLibrary(w);
   let pops = 0;
   w.addEventListener('popstate', () => pops++);
   w.__marker = 1;
-  [...d.querySelectorAll('#hl-home .hl-tile')].find((t) => t.textContent.includes('Album One')).click();
-  assert.equal(w.location.pathname, '/album/AL1');
+  [...d.querySelectorAll('#hl-home .hl-tile')].find((t) => t.textContent.includes('Recent Album')).click();
+  assert.equal(w.location.pathname, '/album/R1');
   assert.equal(pops, 1);
   assert.equal(w.__marker, 1, 'same page, not a reload');
   await tick();
   assert.ok(d.getElementById('hl-home').hidden, 'Home steps aside on other pages');
 });
 
-test('Library tab: your playlists with Liked Songs first; chips switch to albums', async () => {
+test('Library (top right): your library from the page\'s own list, by kind', async () => {
   const { w, d } = setup();
   await signIn(w);
-  await tick(200);
-  d.querySelector('#hl-tabs [data-tab="library"]').click();
-  await tick(150);
+  await pageLoadsLibrary(w);
+  const btn = d.querySelector('#hl-top [data-top="library"]');
+  assert.ok(!btn.hidden, 'Library button once signed in');
+  btn.click();
   const lib = d.getElementById('hl-library');
   assert.ok(!lib.hidden);
-  const rows = [...lib.querySelectorAll('.hl-row-item .hl-title')].map((t) => t.textContent);
-  assert.equal(rows[0], 'Liked Songs');
-  assert.equal(rows.length, 13);
-  [...lib.querySelectorAll('.hl-chip')].find((c) => c.textContent === 'Albums').click();
-  await tick(150);
-  assert.deepEqual([...lib.querySelectorAll('.hl-row-item .hl-title')].map((t) => t.textContent), ['Saved Album']);
+  assert.equal(btn.getAttribute('aria-pressed'), 'true');
+  const rows = () => [...lib.querySelectorAll('.hl-row-item .hl-title')].map((t) => t.textContent);
+  assert.equal(rows()[0], 'Liked Songs');
+  assert.equal(rows().length, 9);
+  const chip = (label) => [...lib.querySelectorAll('.hl-chip')].find((c) => c.textContent === label).click();
+  chip('Albums');
+  assert.deepEqual(rows(), ['Saved Album']);
+  assert.equal(lib.querySelector('.hl-artist').textContent, 'Album · Band');
+  chip('Artists');
+  assert.deepEqual(rows(), ['Some Artist']);
   lib.querySelector('.hl-row-item').click();
-  assert.equal(w.location.pathname, '/album/AL9');
+  assert.equal(w.location.pathname, '/artist/AR1');
   await tick();
   assert.ok(lib.hidden, 'picking something closes the library');
 });
 
-test('Home when the Web API fails: a message and a way back, no request storm', async () => {
-  const { w, d, calls } = setup({ webApi: () => 500 });
+test('Back: closes what\'s open first, then pages, and at Home asks the app to go to the background', async () => {
+  const { w, d } = setup();
   await signIn(w);
-  await tick(400);
-  const home = d.getElementById('hl-home');
-  assert.match(home.textContent, /Couldn't load your music/);
-  assert.ok(calls.filter((c) => c.url.includes('/me/playlists')).length <= 2, 'retries wait a minute');
-  home.querySelector('button').click();
-  await tick();
-  assert.equal(w.__heartline.settings().heartlineHome, false);
-  assert.ok(home.hidden, 'Spotify\'s Home is back');
+  await pageLoadsLibrary(w);
+  const replies = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-page' && e.data.type === 'back') replies.push(e.data.root);
+  });
+  const back = async () => {
+    w.__heartline.runCommand('back'); // what the app's Back button sends
+    await tick(60);
+  };
+  d.querySelector('#hl-top [data-top="library"]').click();
+  await back();
+  assert.ok(d.getElementById('hl-library').hidden, 'Back closes the Library');
+  d.querySelector('.hl-mini-open').click();
+  await back();
+  assert.ok(d.getElementById('hl-sheet').hidden, 'Back closes the player');
+  w.__heartline._navigate('/album/R1');
+  let wentBack = 0;
+  w.history.back = () => wentBack++;
+  await back();
+  assert.equal(wentBack, 1, 'Back on a page goes back a page');
+  w.__heartline._navigate('/');
+  await back();
+  assert.deepEqual(replies, [false, false, false, true], 'only Home answers "root"');
+});
+
+test('Web API 429: Heartline waits out Retry-After instead of asking again', async () => {
+  const B = 'spotify:track:BBBBBBBBBBBBBBBBBBBBBB';
+  const { w, calls } = setup({ failOps: ['areEntitiesInLibrary'], webApi: () => 429 });
+  await signIn(w);
+  await tick(200);
+  const first = calls.filter((c) => c.url.includes('/v1/me/library/contains')).length;
+  assert.equal(first, 1, 'one try');
+  await w.__heartline.isSaved(B);
+  w.__heartline._scanNow();
+  await tick(200);
+  assert.equal(calls.filter((c) => c.url.includes('/v1/me/library/contains')).length, 1, 'paused, no second call');
+  assert.match(w.__heartline.diagnosticText(), /Web API: paused \d+ s \(429\)/);
+});
+
+test('current hashes are read from Spotify\'s scripts at start-up', async () => {
+  const js = 'https://open.spotifycdn.com/cdn/build/web-player/web-player.abc123.js';
+  const hash = 'b'.repeat(64);
+  const html = HOME.replace('</body>', `<script src="${js}"></script></body>`);
+  const { w, calls } = setup({ html, scripts: { [js]: `x=new r.l("addToLibrary","mutation","${hash}",null);` } });
+  await signIn(w);
+  await tick(3300);
+  assert.match(w.__heartline.diagnosticText(), /addToLibrary=bundle/);
+  w.__heartline.runCommand('like');
+  await tick(200);
+  const save = calls.find((c) => c.body && /^(add|remove)/.test(c.body.operationName || ''));
+  assert.ok(save, 'a save went out');
+  if (save.body.operationName === 'addToLibrary') assert.equal(save.body.extensions.persistedQuery.sha256Hash, hash);
 });
 
 test('signed out (no token): no Heartline Home, Spotify\'s page stays', async () => {
@@ -286,23 +361,27 @@ test('a footer with a language button is still the footer', async () => {
   assert.equal(d.getElementById('site-footer').getAttribute('data-hl-bloat'), 'footer');
 });
 
-test('Queue in the full player opens Spotify\'s queue panel full screen, and Close hides it', async () => {
+test('Queue shows the panel that changed after the press, and Close hides it', async () => {
   const html = HOME
     .replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="control-button-queue" aria-label="Queue">q</button>volume</div>')
-    .replace('<div id="Desktop_LeftSidebar_Id">', '<div class="right-panel"><h2>Queue</h2><p>Next: Song B</p></div><div id="Desktop_LeftSidebar_Id">');
+    .replace('<div id="Desktop_LeftSidebar_Id">', '<div class="old-panel"><h2>Now playing view</h2><p>Lots of text about the artist that is already there before anything happens</p></div><div class="right-panel"></div><div id="Desktop_LeftSidebar_Id">');
   const { d } = setup({ html });
   await tick();
   let queued = 0;
-  d.querySelector('[data-testid="control-button-queue"]').addEventListener('click', () => queued++);
+  d.querySelector('[data-testid="control-button-queue"]').addEventListener('click', () => {
+    queued++;
+    d.querySelector('.right-panel').innerHTML = '<h2>Queue</h2><ul><li>Next: Song B by Someone</li><li>Song C by Someone Else</li><li>Song D</li></ul>';
+  });
   d.querySelector('.hl-mini-open').click();
   const btn = d.querySelector('#hl-sheet [aria-label="Queue"]');
   assert.ok(!btn.hidden);
   btn.click();
   assert.equal(queued, 1);
   assert.ok(d.getElementById('hl-sheet').hidden, 'sheet steps aside');
-  await tick(450);
+  await tick(600);
   assert.ok(d.documentElement.classList.contains('hl-side-open'));
-  assert.ok(d.querySelector('.right-panel').hasAttribute('data-hl-side-active'));
+  assert.ok(d.querySelector('.right-panel').hasAttribute('data-hl-side-active'), 'the panel that changed, not the one with the most text');
+  assert.ok(!d.querySelector('.old-panel').hasAttribute('data-hl-side-active'));
   d.querySelector('#hl-side-bar button').click();
   assert.ok(!d.documentElement.classList.contains('hl-side-open'));
 });

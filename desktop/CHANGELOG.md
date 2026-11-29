@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.9] — 2026-11-29
+### Changed
+- Saving to Liked Songs reads the current query hashes from Spotify's scripts at start-up, so it works before the page has saved anything itself.
+- The Web API waits out Retry-After after a 429.
+- Settings: no per-shelf switches; the main items first, the rest under More.
+- Diagnostics: only Widevine DRM results are logged (Spotify probes many systems), plus where each hash came from.
+
 ## [0.3.8] — 2026-11-29
 ### Changed
 - Shared page script: phone song lists keep the title column on every page (no desktop change).

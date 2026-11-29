@@ -60,16 +60,16 @@ test('Android: player bar splits into track, controls and hidden extras', async 
   assert.equal(d.querySelector('.right').getAttribute('data-hl-np'), 'extra');
 });
 
-test('Android: a tab bar (Home, Search, Library, Heartline) replaces the sidebar button', async () => {
+test('Android: Library and Settings at the top right, no bottom bar', async () => {
   const { d } = setup('android');
   await tick();
-  assert.ok(d.documentElement.classList.contains('hl-tabs'));
-  const tabs = [...d.querySelectorAll('#hl-tabs .hl-tab')].map((b) => b.dataset.tab);
-  assert.deepEqual(tabs, ['home', 'search', 'library', 'heartline']);
-  assert.equal(d.getElementById('hl-library-button'), null, 'no sidebar button any more');
-  d.querySelector('#hl-tabs [data-tab="heartline"]').click();
-  const panel = d.querySelector('dialog.hl-panel');
-  assert.ok(panel, 'Heartline tab opens Heartline settings');
+  assert.ok(d.documentElement.classList.contains('hl-screens'));
+  assert.equal(d.getElementById('hl-tabs'), null, 'no bottom bar');
+  const tops = [...d.querySelectorAll('#hl-top button')].map((b) => b.dataset.top);
+  assert.deepEqual(tops, ['library', 'settings']);
+  assert.ok(d.querySelector('#hl-top [data-top="library"]').hidden, 'no Library while signed out');
+  d.querySelector('#hl-top [data-top="settings"]').click();
+  assert.ok(d.querySelector('dialog.hl-panel'), 'Settings opens Heartline settings');
 });
 
 test('Android: "Fit to phone width" off restores Spotify\'s layout', async () => {
@@ -78,14 +78,14 @@ test('Android: "Fit to phone width" off restores Spotify\'s layout', async () =>
   w.__heartline.updateSettings({ phoneLayout: false });
   await tick();
   assert.ok(!d.documentElement.classList.contains('hl-phone'));
-  assert.ok(!d.documentElement.classList.contains('hl-tabs'));
+  assert.ok(!d.documentElement.classList.contains('hl-screens'));
 });
 
-test('Desktop and Chrome: no phone layout, no tab bar', async () => {
+test('Desktop and Chrome: no phone layout, no Heartline screens', async () => {
   const { d } = setup(null);
   await tick();
   assert.ok(!d.documentElement.classList.contains('hl-phone'));
-  assert.equal(d.getElementById('hl-tabs'), null);
+  assert.equal(d.getElementById('hl-top'), null);
 });
 
 test('Spotify rewriting <html> classes does not drop the restyle', async () => {

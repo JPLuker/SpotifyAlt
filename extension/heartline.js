@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.8';
+  const VERSION = '0.3.9';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -113,8 +113,11 @@
           return access;
         },
         (err) => {
-          drmResult = `${keySystem}: ${(err && err.name) || err}`;
-          note('drm', drmResult);
+          // Spotify probes PlayReady, FairPlay and others on every load; only Widevine matters here.
+          if (/widevine/i.test(String(keySystem))) {
+            drmResult = `${keySystem}: ${(err && err.name) || err}`;
+            note('drm', drmResult);
+          }
           throw err;
         },
       );
@@ -251,11 +254,51 @@
     return out;
   }
 
-  function learnHash(op, hash) {
+  // Where each hash came from, for diagnostics: default, saved, page (seen in the page's own
+  // request: best), or bundle (read from Spotify's scripts at start-up).
+  const hashSource = Object.fromEntries(LIBRARY_OPS.map((op) => [op, hashes[op] === DEFAULT_HASHES[op] ? 'default' : 'saved']));
+
+  function learnHash(op, hash, source = 'page') {
     if (!LIBRARY_OPS.includes(op) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) return;
+    if (source === 'bundle' && hashSource[op] === 'page') return; // the page's own request wins
+    hashSource[op] = source;
     if (hashes[op] === hash) return;
     hashes = { ...hashes, [op]: hash };
     writeJson(HASHES_KEY, sanitizeHashes(hashes));
+  }
+
+  // Spotify's scripts name each query with its current hash ("addToLibrary","mutation","<hash>").
+  // Read them once at start-up so saving works before the page has saved anything itself; the
+  // built-in defaults go stale when Spotify updates.
+  let bundleScan = 'not run';
+  async function discoverHashes() {
+    const urls = new Set();
+    document.querySelectorAll('script[src]').forEach((el) => urls.add(el.src));
+    try {
+      performance.getEntriesByType('resource').forEach((e) => urls.add(e.name));
+    } catch (err) {
+      // no resource timing; script tags are enough
+    }
+    const scripts = [...urls].filter((u) => /^https:\/\/(open\.spotifycdn\.com|open\.spotify\.com|[a-z0-9-]+\.scdn\.co)\/.*\.js(\?|$)/.test(u)).slice(0, 40);
+    const found = {};
+    for (const url of scripts) {
+      if (LIBRARY_OPS.every((op) => found[op])) break;
+      try {
+        const res = await pageFetch.call(window, url, { credentials: 'omit' });
+        if (!res.ok) continue;
+        const text = await res.text();
+        if (text.length > 20000000) continue;
+        for (const op of LIBRARY_OPS) {
+          if (found[op]) continue;
+          const m = text.match(new RegExp(`"${op}"\\s*,\\s*"(?:query|mutation)"\\s*,\\s*"([0-9a-f]{64})"`));
+          if (m) found[op] = m[1];
+        }
+      } catch (err) {
+        note('hash scan', url.replace(/^https:\/\/[^/]+/, ''), err);
+      }
+    }
+    for (const [op, hash] of Object.entries(found)) learnHash(op, hash, 'bundle');
+    bundleScan = `${scripts.length} scripts, found ${Object.keys(found).join(', ') || 'none'}`;
   }
 
   function captureHeaders(headers) {
@@ -303,6 +346,34 @@
     }
   }
 
+  // Responses the page script reads as they arrive (no extra requests): Spotify's own library
+  // list, fetched for its sidebar, feeds Heartline's Library and Home.
+  const WATCH_OPS = new Set(['libraryV3']);
+
+  function pathfinderOp(url, body) {
+    if (typeof url !== 'string' || !url.startsWith(PATHFINDER_PREFIX)) return null;
+    if (typeof body === 'string' && body.includes('operationName')) {
+      try {
+        return JSON.parse(body).operationName || null;
+      } catch (err) {
+        return null;
+      }
+    }
+    try {
+      return new URL(url).searchParams.get('operationName');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function onWatchedResponse(op, json, request) {
+    try {
+      if (op === 'libraryV3') captureLibrary(json, request);
+    } catch (err) {
+      note('read response', err);
+    }
+  }
+
   // Wrap fetch and XHR so we see the page's own Spotify API calls.
   const pageFetch = window.fetch;
   if (typeof pageFetch === 'function') {
@@ -310,8 +381,18 @@
       const url = typeof input === 'string' ? input : input && input.url;
       const headers = (init && init.headers) || (input && typeof input === 'object' && input.headers);
       const body = init && init.body;
-      inspectOutgoing(url instanceof URL ? url.href : url, headers, typeof body === 'string' ? body : null);
-      return pageFetch.apply(this, arguments);
+      const href = url instanceof URL ? url.href : url;
+      inspectOutgoing(href, headers, typeof body === 'string' ? body : null);
+      const result = pageFetch.apply(this, arguments);
+      const op = pathfinderOp(href, typeof body === 'string' ? body : null);
+      if (op && WATCH_OPS.has(op) && result && typeof result.then === 'function') {
+        result.then((res) => {
+          if (res && res.ok && typeof res.clone === 'function') {
+            res.clone().json().then((json) => onWatchedResponse(op, json, { url: href, body: typeof body === 'string' ? body : null, method: (init && init.method) || 'GET' }), () => {});
+          }
+        }, () => {});
+      }
+      return result;
     };
     window.fetch = wrapped;
   }
@@ -332,7 +413,21 @@
     };
     proto.send = function (body) {
       const meta = this[META];
-      if (meta) inspectOutgoing(meta.url, meta.headers, typeof body === 'string' ? body : null);
+      if (meta) {
+        inspectOutgoing(meta.url, meta.headers, typeof body === 'string' ? body : null);
+        const op = pathfinderOp(meta.url, typeof body === 'string' ? body : null);
+        if (op && WATCH_OPS.has(op)) {
+          this.addEventListener('load', () => {
+            try {
+              if (this.status < 200 || this.status >= 300) return;
+              const json = this.responseType === 'json' ? this.response : JSON.parse(this.responseText);
+              onWatchedResponse(op, json, { url: meta.url, body: typeof body === 'string' ? body : null, method: 'POST' });
+            } catch (err) {
+              note('read response', err);
+            }
+          });
+        }
+      }
       return send.apply(this, arguments);
     };
   }
@@ -493,8 +588,13 @@
   // Public Web API (February 2026 library endpoints): URIs in, at most 40 a call.
   const WEB_API_LIBRARY = 'https://api.spotify.com/v1/me/library';
 
+  // Spotify rate-limits the Web API for the web player hard (429 on the first calls from
+  // Joseph's phone): after a 429, nothing goes out until Retry-After has passed.
+  let webApiBlockedUntil = 0;
+
   async function webApi(url, method = 'GET') {
     if (!auth.headers.authorization) throw new Error('no-token');
+    if (Date.now() < webApiBlockedUntil) throw new Error('webapi-http-429');
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), LOOKUP_TIMEOUT_MS) : null;
     try {
@@ -503,6 +603,10 @@
         signal: controller ? controller.signal : undefined,
         headers: { authorization: auth.headers.authorization },
       });
+      if (res.status === 429) {
+        const after = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : NaN);
+        webApiBlockedUntil = Date.now() + (Number.isFinite(after) && after > 0 ? Math.min(after, 3600) : 60) * 1000;
+      }
       if (!res.ok) throw new Error(`webapi-http-${res.status}`);
       return res;
     } finally {
@@ -706,6 +810,50 @@
 
   let panel = null;
 
+  function switchRow(key, text) {
+    const label = document.createElement('label');
+    label.className = 'hl-row';
+    const span = document.createElement('span');
+    span.textContent = text;
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('role', 'switch');
+    input.dataset.key = key;
+    input.className = 'hl-switch';
+    input.addEventListener('change', () => updateSettings({ [key]: input.checked }));
+    label.append(span, input);
+    return label;
+  }
+
+  function panelButton(text, onClick, cls = 'hl-btn') {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = text;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function subHead(text) {
+    const h = document.createElement('h3');
+    h.className = 'hl-panel-sub';
+    h.textContent = text;
+    return h;
+  }
+
+  // Spotify's profile menu is gone from the phone's top bar; its useful items live here.
+  function spotifyMenuItem(pattern) {
+    const avatar = document.querySelector('[data-testid="user-widget-link"]');
+    if (!avatar) return false;
+    avatar.click();
+    setTimeout(() => {
+      const item = [...document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a')].find((el) => pattern.test(textOf(el)));
+      if (item) item.click();
+      else note('profile menu', `no item matching ${pattern}`);
+    }, 300);
+    return true;
+  }
+
   function buildPanel() {
     const dialog = document.createElement('dialog');
     dialog.className = 'hl-panel';
@@ -716,80 +864,40 @@
     const title = document.createElement('h2');
     title.id = 'hl-panel-title';
     title.textContent = 'Heartline';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'hl-btn';
-    close.textContent = 'Close';
-    close.addEventListener('click', () => dialog.close());
-    head.append(title, close);
+    head.append(title, panelButton('Close', () => dialog.close()));
 
-    const toggles = [
-      ['restyle', 'Restyle Spotify'],
-      ['hearts', 'Heart buttons'],
-      ['keepAddButton', 'Keep Spotify\'s + button too'],
-      ['hideUpsell', 'Hide Premium and app download buttons'],
-      ...(ANDROID ? [
-        ['phoneLayout', 'Phone layout'],
-        ['heartlineHome', 'Heartline Home (only your music, no recommendations)'],
-        ['homeFilters', 'Spotify Home: filter chips (All, Music, Podcasts)'],
-      ] : []),
-    ];
     const list = document.createElement('div');
     list.className = 'hl-panel-list';
-    for (const [key, text] of toggles) {
-      const label = document.createElement('label');
-      label.className = 'hl-row';
-      const span = document.createElement('span');
-      span.textContent = text;
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.setAttribute('role', 'switch');
-      input.dataset.key = key;
-      input.className = 'hl-switch';
-      input.addEventListener('change', () => updateSettings({ [key]: input.checked }));
-      label.append(span, input);
-      list.append(label);
-    }
-
-    const updates = document.createElement('div');
-    updates.className = 'hl-updates';
-    updates.hidden = !ANDROID;
-
-    const shelfHead = document.createElement('h3');
-    shelfHead.className = 'hl-panel-sub';
-    shelfHead.textContent = 'Home shelves';
-    const shelfList = document.createElement('div');
-    shelfList.className = 'hl-panel-list hl-shelves';
-
-    const cssLabel = document.createElement('label');
-    cssLabel.className = 'hl-css';
-    const cssText = document.createElement('span');
-    cssText.textContent = 'Custom CSS';
-    const css = document.createElement('textarea');
-    css.spellcheck = false;
-    css.rows = 8;
-    css.dataset.key = 'customCss';
-    let cssTimer = null;
-    css.addEventListener('input', () => {
-      clearTimeout(cssTimer);
-      cssTimer = setTimeout(() => updateSettings({ customCss: css.value }), 300);
-    });
-    cssLabel.append(cssText, css);
+    if (ANDROID) list.append(switchRow('heartlineHome', 'Home: only your music'));
+    list.append(switchRow('hearts', 'Heart buttons'), switchRow('restyle', 'Restyle Spotify'));
 
     const state = document.createElement('p');
     state.className = 'hl-status';
     state.setAttribute('role', 'status');
 
-    const copy = document.createElement('button');
-    copy.type = 'button';
-    copy.className = 'hl-btn hl-copy';
-    copy.textContent = 'Copy diagnostic info';
-    const copyOut = document.createElement('textarea');
-    copyOut.className = 'hl-diag';
-    copyOut.readOnly = true;
-    copyOut.hidden = true;
-    copyOut.setAttribute('aria-label', 'Diagnostic info');
-    copy.addEventListener('click', () => {
+    const updates = document.createElement('div');
+    updates.className = 'hl-updates';
+    updates.hidden = !ANDROID;
+
+    const account = document.createElement('div');
+    account.className = 'hl-actions hl-account';
+    account.hidden = !ANDROID;
+    account.append(
+      panelButton('Spotify settings', () => {
+        dialog.close();
+        navigate('/preferences');
+      }),
+      panelButton('Account', () => {
+        dialog.close();
+        spotifyMenuItem(/^account$/i);
+      }),
+      panelButton('Log out', () => {
+        dialog.close();
+        spotifyMenuItem(/^log ?out$/i);
+      }),
+    );
+
+    const copy = panelButton('Copy diagnostic info', () => {
       const text = diagnosticText();
       const shown = () => {
         copyOut.hidden = false;
@@ -807,13 +915,48 @@
       } else {
         shown();
       }
+    }, 'hl-btn hl-copy');
+    const copyOut = document.createElement('textarea');
+    copyOut.className = 'hl-diag';
+    copyOut.readOnly = true;
+    copyOut.hidden = true;
+    copyOut.setAttribute('aria-label', 'Diagnostic info');
+
+    // Everything else, folded away.
+    const more = document.createElement('details');
+    more.className = 'hl-more';
+    const summary = document.createElement('summary');
+    summary.textContent = 'More';
+    const moreList = document.createElement('div');
+    moreList.className = 'hl-panel-list';
+    moreList.append(
+      switchRow('keepAddButton', 'Keep Spotify\'s + button too'),
+      switchRow('hideUpsell', 'Hide Premium and app download buttons'),
+    );
+    if (ANDROID) moreList.append(switchRow('phoneLayout', 'Phone layout'), switchRow('homeFilters', 'Spotify\'s Home: filter chips'));
+    const cssLabel = document.createElement('label');
+    cssLabel.className = 'hl-css';
+    const cssText = document.createElement('span');
+    cssText.textContent = 'Custom CSS';
+    const css = document.createElement('textarea');
+    css.spellcheck = false;
+    css.rows = 6;
+    css.dataset.key = 'customCss';
+    let cssTimer = null;
+    css.addEventListener('input', () => {
+      clearTimeout(cssTimer);
+      cssTimer = setTimeout(() => updateSettings({ customCss: css.value }), 300);
     });
+    cssLabel.append(cssText, css);
+    more.append(summary, moreList, cssLabel);
 
     const ver = document.createElement('p');
     ver.className = 'hl-version';
     ver.textContent = `v${VERSION}`;
 
-    dialog.append(head, list, updates, shelfHead, shelfList, cssLabel, state, copy, copyOut, ver);
+    dialog.append(head, list, state, updates);
+    if (ANDROID) dialog.append(subHead('Spotify'), account);
+    dialog.append(copy, copyOut, more, ver);
     dialog.addEventListener('keydown', (e) => e.stopPropagation()); // keep Spotify's shortcuts out of the panel
     return dialog;
   }
@@ -889,33 +1032,6 @@
     box.append(actions);
   }
 
-  function renderShelfSwitches(container) {
-    container.textContent = '';
-    const hidden = new Set(settings.hiddenShelves || []);
-    const names = [...new Set([...(settings.hiddenShelves || []), ...shelvesSeen])];
-    if (!names.length) {
-      const empty = document.createElement('p');
-      empty.className = 'hl-status';
-      empty.textContent = 'Open Home once and its shelves show up here.';
-      container.append(empty);
-      return;
-    }
-    for (const name of names) {
-      const label = document.createElement('label');
-      label.className = 'hl-row';
-      const span = document.createElement('span');
-      span.textContent = name;
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.className = 'hl-switch';
-      input.setAttribute('role', 'switch');
-      input.checked = !hidden.has(name);
-      input.addEventListener('change', () => setShelfShown(name, input.checked));
-      label.append(span, input);
-      container.append(label);
-    }
-  }
-
   function barOutline() {
     const bar = playerBar();
     if (!bar) return 'no player bar';
@@ -973,6 +1089,9 @@
       `Player bar: ${barOutline()}`,
       `Phone player: ${document.documentElement.classList.contains('hl-mini-on') ? 'on' : 'off'} (shuffle ${document.querySelector(CTRL.shuffle) ? 'yes' : 'no'}, repeat ${document.querySelector(CTRL.repeat) ? 'yes' : 'no'}, position ${document.querySelector(CTRL.position) ? 'yes' : 'no'}, seek ${document.querySelector(CTRL.seek) ? 'yes' : 'no'})`,
       `Hidden: ${[...document.querySelectorAll('[data-hl-bloat]')].map((e) => e.getAttribute('data-hl-bloat')).join(', ') || 'none'}`,
+      `Hashes: ${LIBRARY_OPS.map((op) => `${op}=${hashSource[op]}`).join(' ')} (scan: ${bundleScan})`,
+      `Library: ${data.library ? `${data.library.length} items` : 'none'}${data.libraryRequest ? ' from the page' : ''}, recents ${data.recents ? data.recents.length : 'none'}${data.libraryError ? `, error ${data.libraryError}` : ''}`,
+      `Web API: ${Date.now() < webApiBlockedUntil ? `paused ${Math.round((webApiBlockedUntil - Date.now()) / 1000)} s (429)` : 'ok'}`,
       `Nav: ${outlineOf(document.getElementById('global-nav-bar'), 30, 3)}`,
       `Shelves: ${[...document.querySelectorAll('[data-hl-shelf]')].map((s) => `${s.getAttribute('data-hl-shelf')}${s.hasAttribute('data-hl-hidden') ? ' (off)' : ''}`).join(' | ') || 'none'}`,
       `Page: ${outlineOf(document.querySelector('#main-view .main-view-container__scroll-node') || document.getElementById('main-view'), 90, 6)}`,
@@ -994,7 +1113,6 @@
       else el.value = settings[key];
     });
     panel.querySelector('.hl-status').textContent = statusText();
-    renderShelfSwitches(panel.querySelector('.hl-shelves'));
     if (ANDROID) {
       renderUpdates();
       askApp({ action: 'state' });
@@ -1018,13 +1136,14 @@
 
   // ------------------------------------------------------------ Home shelves
 
-  // Each shelf on Spotify's pages gets a name; settings lists the names seen with a switch.
-  // Promo shelves share a name ("New release from…") so one switch covers all of them.
-  const SHELVES_SEEN_KEY = 'heartline.shelvesSeen';
-  let shelvesSeen = (() => {
-    const raw = readJson(SHELVES_SEEN_KEY, []);
-    return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string').slice(0, 60) : [];
-  })();
+  // Each shelf on Spotify's pages gets a name. Promo shelves ("New release from…", promoted)
+  // and single big recommendation cards are hidden by name; there are no per-shelf switches
+  // (Spotify names shelves after you: "More like J. Cole"). Older versions saved the names seen.
+  try {
+    window.localStorage.removeItem('heartline.shelvesSeen');
+  } catch (err) {
+    // storage off; nothing to clean
+  }
 
   // Shelves are found by their header text, not Spotify's markup: every shelf has a
   // "Show all" link, promo shelves say "New release from" or "Promoted". A shelf is the
@@ -1147,12 +1266,10 @@
       }
     }
     const rows = [];
-    let learned = false;
+    const recents = [];
     for (const [shelf, name] of found) {
-      if (!shelvesSeen.includes(name)) {
-        shelvesSeen = [...shelvesSeen, name].slice(-60);
-        learned = true;
-      }
+      // Your own history from Spotify's Home ("Recents", "Jump back in") feeds Heartline Home.
+      if (RECENTS_SHELF.test(name)) recents.push(...cardsIn(shelf));
       if (name !== BIG_CARDS && PHONE()) {
         const row = cardRowIn(shelf);
         if (row) rows.push([row, '']);
@@ -1162,7 +1279,27 @@
     markOnly('data-hl-shelf', [...found]);
     markOnly('data-hl-hidden', [...found].filter(([, name]) => hidden.has(name)).map(([el]) => [el, '']));
     markOnly('data-hl-row', rows);
-    if (learned) writeJson(SHELVES_SEEN_KEY, shelvesSeen);
+    if (recents.length) noteRecents(recents);
+  }
+
+  const RECENTS_SHELF = /^(recents|jump back in|recently played)$/i;
+
+  /** The cards in a shelf as tiles: link, title, cover. */
+  function cardsIn(shelf) {
+    const row = findCardRow(shelf);
+    if (!row) return [];
+    const out = [];
+    for (const card of row.children) {
+      const link = card.matches(CARD_LINK) ? card : card.querySelector(CARD_LINK);
+      if (!link) continue;
+      const path = (link.getAttribute('href') || '').replace(/[?#].*$/, '');
+      if (!/^\/[a-z]+\/[A-Za-z0-9]+/.test(path)) continue;
+      const title = textOf(link) || card.getAttribute('aria-label') || firstText(card);
+      const img = card.querySelector('img');
+      const src = img ? img.currentSrc || img.src || '' : '';
+      out.push({ path, title: title.slice(0, 120), img: /^https:\/\//.test(src) ? src : '', round: /^\/artist\//.test(path) });
+    }
+    return out;
   }
 
   /** Left edge of the first text in el, or null. */
@@ -1272,12 +1409,7 @@
     markOnly('data-hl-bloat', marks);
   }
 
-  function setShelfShown(name, shown) {
-    const hidden = new Set(settings.hiddenShelves || []);
-    if (shown) hidden.delete(name);
-    else hidden.add(name);
-    updateSettings({ hiddenShelves: [...hidden] });
-  }
+
 
   // ----------------------------------------------------------- phone layout
 
@@ -1285,8 +1417,7 @@
   // one column: nav on top, the page, the player bar at the bottom. The library opens as a
   // full-screen panel from a button in the nav. Hooks: docs/SELECTORS.md.
   const PHONE = () => ANDROID && settings.phoneLayout;
-  const LIBRARY_PATH = 'M3 3h2v18H3zM8 3h2v18H8zM13.2 3.6l1.9-.6 5.7 17.4-1.9.6z';
-
+  
   function slotFor(child) {
     if (child.id === 'global-nav-bar') return 'nav';
     if (child.id === 'Desktop_LeftSidebar_Id') return 'library';
@@ -1353,33 +1484,6 @@
     renderScreens();
   }
 
-  function ensureLibraryButton() {
-    const home = document.querySelector('#global-nav-bar [data-testid="home-button"]');
-    if (!home || document.getElementById('hl-library-button')) return;
-    const btn = document.createElement('button');
-    btn.id = 'hl-library-button';
-    btn.type = 'button';
-    btn.className = home.className; // look like Spotify's own nav buttons
-    btn.setAttribute('aria-label', 'Your Library');
-    btn.setAttribute('aria-expanded', 'false');
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('width', '24');
-    svg.setAttribute('height', '24');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', LIBRARY_PATH);
-    path.setAttribute('fill', 'currentColor');
-    svg.appendChild(path);
-    btn.appendChild(svg);
-    btn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setLibraryOpen(!document.documentElement.classList.contains('hl-library-open'));
-    });
-    home.insertAdjacentElement('afterend', btn);
-  }
-
   function setLibraryOpen(open) {
     document.documentElement.classList.toggle('hl-library-open', open);
     const btn = document.getElementById('hl-library-button');
@@ -1394,7 +1498,7 @@
       if (fn === 'pushState') {
         setLibraryOpen(false);
         setSheetOpen(false);
-        setSidePanel(false);
+        closePanels();
         libraryShown = false;
         scheduleScan();
       }
@@ -1404,7 +1508,7 @@
   window.addEventListener('popstate', () => {
     setLibraryOpen(false);
     setSheetOpen(false);
-    setSidePanel(false);
+    closePanels();
     libraryShown = false;
     scheduleScan();
   });
@@ -1428,6 +1532,7 @@
     home: 'M12 3.2 21 11h-2.5v9h-5v-6h-3v6h-5v-9H3z',
     search: 'M10.5 3a7.5 7.5 0 0 1 5.92 12.1l4.79 4.8-1.41 1.4-4.8-4.78A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z',
     library: 'M4 3h2.2v18H4zm4.6 0h2.2v18H8.6zm4.9.7 2.1-.6 5.4 17.2-2.1.7z',
+    settings: 'M10.6 2h2.8l.5 2.6c.6.2 1.2.5 1.7.9l2.5-.9 1.4 2.4-2 1.7c.1.6.1 1.3 0 1.9l2 1.7-1.4 2.4-2.5-.9c-.5.4-1.1.7-1.7.9l-.5 2.6h-2.8l-.5-2.6c-.6-.2-1.2-.5-1.7-.9l-2.5.9-1.4-2.4 2-1.7a6 6 0 0 1 0-1.9l-2-1.7 1.4-2.4 2.5.9c.5-.4 1.1-.7 1.7-.9zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
     close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
     heart: 'M12 20.4C6.6 16.7 2.6 13 2.6 8.9a4.7 4.7 0 0 1 4.7-4.7c1.9 0 3.6 1 4.7 2.7 1.1-1.7 2.8-2.7 4.7-2.7a4.7 4.7 0 0 1 4.7 4.7c0 4.1-4 7.8-9.4 11.5z',
   };
@@ -1449,6 +1554,7 @@
     svg.setAttribute('focusable', 'false');
     const path = document.createElementNS(SVG_NS, 'path');
     path.setAttribute('d', ICON[name]);
+    if (name === 'settings') path.setAttribute('fill-rule', 'evenodd');
     svg.appendChild(path);
     return svg;
   }
@@ -1702,12 +1808,9 @@
     ctrls.append(parts.shuffle, parts.prev, parts.play, parts.next, parts.repeat);
     const extras = document.createElement('div');
     extras.className = 'hl-sheet-extras';
-    parts.devices = makeButton('hl-pbtn-small', 'Devices', 'devices', () => openSpotifyPanel(CTRL.devices));
-    parts.lyrics = makeButton('hl-pbtn-small', 'Lyrics', 'lyrics', () => {
-      setSheetOpen(false);
-      clickControl(CTRL.lyrics);
-    });
-    parts.queue = makeButton('hl-pbtn-small', 'Queue', 'queue', () => openSpotifyPanel(CTRL.queue));
+    parts.devices = makeButton('hl-pbtn-small', 'Devices', 'devices', () => openSpotifyPanel(CTRL.devices, 'devices'));
+    parts.lyrics = makeButton('hl-pbtn-small', 'Lyrics', 'lyrics', () => openSpotifyPanel(CTRL.lyrics, 'lyrics'));
+    parts.queue = makeButton('hl-pbtn-small', 'Queue', 'queue', () => openSpotifyPanel(CTRL.queue, 'queue'));
     extras.append(parts.devices, parts.lyrics, parts.queue);
     sheet.append(head, parts.sheetArt, info, seek, ctrls, extras);
     sheet.addEventListener('keydown', (e) => {
@@ -1797,9 +1900,11 @@
 
   // ------------------------------------------------------------ phone screens
 
-  // A tab bar at the bottom (Home, Search, Library, Heartline) instead of Spotify's sidebar.
-  // Home and Library are Heartline's own screens over the page, built from your own library
-  // through Spotify's Web API with the page's token: no recommendations, nothing promoted.
+  // Heartline's own screens over the page: Home (your music only) and Library, opened from
+  // Library and Settings buttons at the top right. No bottom bar; Home is one Back away.
+  // Their data is what Spotify's page already loads: its library list (fetched for its
+  // sidebar, read as it arrives) and your Recents / Jump back in from its Home. No extra
+  // requests: Spotify's public Web API rate-limits the web player (429 on Joseph's phone).
   // Opening something navigates Spotify's page in place (no reload, music keeps playing).
 
   /** Moves Spotify's page to path the way its own links do: history entry + popstate. */
@@ -1814,151 +1919,168 @@
   }
 
   function uriToPath(uri) {
-    const m = /^spotify:(playlist|album|artist|show|episode|track|audiobook):([A-Za-z0-9]+)$/.exec(String(uri || ''));
+    const u = String(uri || '');
+    const m = /^spotify:(playlist|album|artist|show|episode|track|audiobook):([A-Za-z0-9]+)$/.exec(u);
     if (m) return `/${m[1]}/${m[2]}`;
-    if (/^spotify:user:[^:]+:collection$/.test(String(uri || ''))) return '/collection/tracks';
+    if (/^spotify:user:[^:]+:collection$/.test(u)) return '/collection/tracks';
+    if (/^spotify:user:[^:]+:collection:your-episodes$/.test(u)) return '/collection/your-episodes';
     return null;
   }
 
-  function pickImage(images) {
-    if (!Array.isArray(images) || !images.length) return '';
-    const sized = images.filter((i) => i && i.url).sort((a, b) => (a.width || 9999) - (b.width || 9999));
-    const img = sized.find((i) => (i.width || 9999) >= 120) || sized[sized.length - 1];
-    const url = img ? String(img.url) : '';
-    return /^https:\/\//.test(url) ? url : '';
+  const ENTITY_URI = /^spotify:(playlist|album|artist|show|audiobook):[A-Za-z0-9]+$|^spotify:user:[^:]+:collection(:your-episodes)?$/;
+
+  function bestSource(sources) {
+    const list = (Array.isArray(sources) ? sources : []).filter((x) => x && typeof x.url === 'string' && /^https:\/\//.test(x.url));
+    if (!list.length) return '';
+    list.sort((x, y) => (x.width || 9999) - (y.width || 9999));
+    return (list.find((x) => (x.width || 9999) >= 120) || list[list.length - 1]).url;
   }
 
-  const names = (list) => (Array.isArray(list) ? list.map((a) => a && a.name).filter(Boolean).join(', ') : '');
-
-  async function apiJson(pathOrUrl) {
-    const url = pathOrUrl.startsWith('https://api.spotify.com/') ? pathOrUrl : `https://api.spotify.com/v1${pathOrUrl}`;
-    const res = await webApi(url);
-    return res.status === 204 ? null : res.json();
-  }
-
-  const LIKED = { path: '/collection/tracks', title: 'Liked Songs', sub: 'Your hearts', liked: true };
-  const data = { home: null, homeAt: 0, homeError: null, homeErrorAt: 0, lib: {}, libAt: {}, libError: {}, libErrorAt: {}, loading: new Set() };
-  const STALE_MS = 5 * 60 * 1000;
-
-  function entryOf(type, item) {
-    if (!item || !item.uri) return null;
-    if (type === 'playlist') return { uri: item.uri, title: item.name || '', sub: `Playlist${item.owner && item.owner.display_name ? ` · ${item.owner.display_name}` : ''}`, img: pickImage(item.images) };
-    if (type === 'album') return { uri: item.uri, title: item.name || '', sub: `Album · ${names(item.artists)}`, img: pickImage(item.images) };
-    if (type === 'artist') return { uri: item.uri, title: item.name || '', sub: 'Artist', img: pickImage(item.images), round: true };
-    if (type === 'show') return { uri: item.uri, title: item.name || '', sub: `Podcast${item.publisher ? ` · ${item.publisher}` : ''}`, img: pickImage(item.images) };
-    return null;
-  }
-
-  async function loadPlaylists(max = 200) {
-    const out = [];
-    let next = '/me/playlists?limit=50';
-    while (next && out.length < max) {
-      const json = await apiJson(next);
-      for (const it of (json && json.items) || []) {
-        const e = entryOf('playlist', it);
-        if (e) out.push(e);
-      }
-      next = json && json.next;
+  function imageOf(obj, depth = 0) {
+    if (!obj || typeof obj !== 'object' || depth > 6) return '';
+    if (Array.isArray(obj.sources)) {
+      const url = bestSource(obj.sources);
+      if (url) return url;
     }
+    // Known places first (an album's artists have avatars too), then anywhere.
+    for (const key of ['coverArt', 'images', 'image', 'visuals', 'avatarImage', 'items']) {
+      const v = obj[key];
+      const url = Array.isArray(v) ? v.map((x) => imageOf(x, depth + 1)).find(Boolean) : imageOf(v, depth + 1);
+      if (url) return url;
+    }
+    return '';
+  }
+
+  function entryFromEntity(obj) {
+    const uri = obj.uri;
+    const name = typeof obj.name === 'string' ? obj.name : obj.profile && typeof obj.profile.name === 'string' ? obj.profile.name : '';
+    const path = uriToPath(uri);
+    if (!name || !path) return null;
+    const type = uri.split(':')[1] === 'user' ? (uri.endsWith('your-episodes') ? 'show' : 'collection') : uri.split(':')[1];
+    const artists = obj.artists && Array.isArray(obj.artists.items) ? obj.artists.items.map((a) => a && a.profile && a.profile.name).filter(Boolean).join(', ') : '';
+    const owner = obj.ownerV2 && obj.ownerV2.data && obj.ownerV2.data.name;
+    const sub = type === 'playlist' ? `Playlist${owner ? ` · ${owner}` : ''}` : type === 'album' ? `Album${artists ? ` · ${artists}` : ''}` :
+      type === 'artist' ? 'Artist' : type === 'collection' ? 'Playlist' : 'Podcast';
+    return { uri, path, title: name.slice(0, 120), sub, img: type === 'collection' ? '' : imageOf(obj), type, round: type === 'artist', liked: path === '/collection/tracks' };
+  }
+
+  /** Every library item in a pathfinder response, in order; nested references are skipped. */
+  function extractEntries(json) {
+    const out = [];
+    const seen = new Set();
+    const walk = (node, depth) => {
+      if (!node || typeof node !== 'object' || depth > 14 || out.length > 2000) return;
+      if (Array.isArray(node)) {
+        node.forEach((n) => walk(n, depth + 1));
+        return;
+      }
+      if (typeof node.uri === 'string' && ENTITY_URI.test(node.uri) && (node.name || (node.profile && node.profile.name))) {
+        const e = entryFromEntity(node);
+        if (e && !seen.has(e.uri)) {
+          seen.add(e.uri);
+          out.push(e);
+        }
+        return;
+      }
+      for (const v of Object.values(node)) if (v && typeof v === 'object') walk(v, depth + 1);
+    };
+    walk(json, 0);
     return out;
   }
 
-  async function loadLibrary(kind) {
-    if (kind === 'playlists') return loadPlaylists();
-    if (kind === 'albums') {
-      const json = await apiJson('/me/albums?limit=50');
-      return ((json && json.items) || []).map((it) => entryOf('album', it.album)).filter(Boolean);
-    }
-    if (kind === 'artists') {
-      const json = await apiJson('/me/following?type=artist&limit=50');
-      return ((json && json.artists && json.artists.items) || []).map((a) => entryOf('artist', a)).filter(Boolean);
-    }
-    if (kind === 'podcasts') {
-      const json = await apiJson('/me/shows?limit=50');
-      return ((json && json.items) || []).map((it) => entryOf('show', it.show)).filter(Boolean);
-    }
-    return [];
-  }
-
-  /** What you played lately, one tile per album / playlist / artist, newest first. */
-  async function loadRecents(playlists) {
-    const json = await apiJson('/me/player/recently-played?limit=50');
-    const seen = new Set();
-    const out = [];
-    for (const it of (json && json.items) || []) {
-      const t = it && it.track;
-      if (!t) continue;
-      const uri = it.context && it.context.uri ? it.context.uri : t.album && t.album.uri;
-      if (!uri || seen.has(uri) || /:collection$/.test(uri)) continue; // Liked Songs has its own tile
-      seen.add(uri);
-      const e = t.album && t.album.uri === uri ? entryOf('album', t.album) : playlists.find((p) => p.uri === uri) || { uri, title: '', sub: '', img: '' };
-      out.push({ ...e });
-      if (out.length >= 16) break;
-    }
-    // Names for what isn't in your library (artist pages, playlists you didn't save): a few lookups.
-    for (const e of out.filter((x) => !x.title).slice(0, 8)) {
-      const [, type, id] = e.uri.split(':');
-      try {
-        if (type === 'playlist') Object.assign(e, entryOf('playlist', { ...(await apiJson(`/playlists/${id}?fields=name,images,owner(display_name),uri`)), uri: e.uri }));
-        else if (type === 'artist') Object.assign(e, entryOf('artist', await apiJson(`/artists/${id}`)));
-        else if (type === 'show') Object.assign(e, entryOf('show', await apiJson(`/shows/${id}`)));
-      } catch (err) {
-        note('home lookup', err);
-      }
-    }
-    return out.filter((e) => e.title);
-  }
-
-  async function ensureHome(force = false) {
-    if (data.loading.has('home') || (!force && data.home && Date.now() - data.homeAt < STALE_MS)) return;
-    if (!force && data.homeError && Date.now() - data.homeErrorAt < RETRY_MS) return; // no request storm on errors
-    if (!auth.headers.authorization) return;
-    data.loading.add('home');
+  function requestVariables(request) {
     try {
-      const playlists = await loadPlaylists(100);
-      data.lib.playlists = playlists;
-      data.libAt.playlists = Date.now();
-      let recents = [];
-      try {
-        recents = await loadRecents(playlists);
-      } catch (err) {
-        note('recently played', err); // Home still shows your playlists
-      }
-      data.home = { recents, playlists };
-      data.homeAt = Date.now();
-      data.homeError = null;
+      if (request.body) return JSON.parse(request.body).variables || {};
+      return JSON.parse(new URL(request.url).searchParams.get('variables') || '{}');
     } catch (err) {
-      data.homeError = String(err && err.message ? err.message : err);
-      data.homeErrorAt = Date.now();
-      note('home', err);
+      return {};
+    }
+  }
+
+  const data = { library: null, libraryAt: 0, libraryRequest: null, libraryError: null, recents: null, recentsKey: '', since: Date.now(), replaying: false, fallbackAt: 0 };
+  const LIKED = { path: '/collection/tracks', title: 'Liked Songs', sub: 'Playlist', liked: true, type: 'collection' };
+
+  function captureLibrary(json, request) {
+    const entries = extractEntries(json);
+    if (!entries.length) return;
+    const offset = Number(requestVariables(request).offset) || 0;
+    if (offset === 0 || !data.library) {
+      data.library = entries;
+      data.libraryRequest = request;
+    } else {
+      const have = new Set(data.library.map((e) => e.uri));
+      data.library = [...data.library, ...entries.filter((e) => !have.has(e.uri))];
+    }
+    data.libraryAt = Date.now();
+    data.libraryError = null;
+    renderScreens();
+  }
+
+  function noteRecents(list) {
+    const seen = new Set([LIKED.path]);
+    const recents = list.filter((e) => e.title && !seen.has(e.path) && seen.add(e.path));
+    const key = recents.map((e) => e.path).join('|');
+    if (key === data.recentsKey) return;
+    data.recents = recents;
+    data.recentsKey = key;
+    renderScreens();
+  }
+
+  /** Asks for the library again the way the page did, with a bigger page size. */
+  async function replayLibrary() {
+    const req = data.libraryRequest;
+    if (!req || data.replaying || !auth.headers.authorization) return;
+    data.replaying = true;
+    try {
+      let url = req.url;
+      let body = req.body;
+      if (body) {
+        const parsed = JSON.parse(body);
+        if (parsed.variables && typeof parsed.variables.limit === 'number') parsed.variables = { ...parsed.variables, offset: 0, limit: Math.max(parsed.variables.limit, 500) };
+        body = JSON.stringify(parsed);
+      }
+      const res = await pageFetch.call(window, url, {
+        method: req.method || (body ? 'POST' : 'GET'),
+        headers: { ...auth.headers, 'content-type': 'application/json;charset=UTF-8' },
+        body: body || undefined,
+      });
+      if (!res.ok) throw new Error(`http-${res.status}`);
+      captureLibrary(await res.json(), { ...req, body });
+    } catch (err) {
+      note('library replay', err);
     } finally {
-      data.loading.delete('home');
-      renderScreens();
+      data.replaying = false;
     }
   }
 
-  async function ensureLibrary(kind, force = false) {
-    if (data.loading.has(kind) || (!force && data.lib[kind] && Date.now() - (data.libAt[kind] || 0) < STALE_MS)) return;
-    if (!force && data.libError[kind] && Date.now() - (data.libErrorAt[kind] || 0) < RETRY_MS) return;
-    if (!auth.headers.authorization) return;
-    data.loading.add(kind);
+  /** Last resort when the page never loaded its library: the Web API, once a minute at most. */
+  async function libraryFallback() {
+    if (data.library || Date.now() - data.fallbackAt < RETRY_MS || !auth.headers.authorization) return;
+    data.fallbackAt = Date.now();
     try {
-      data.lib[kind] = await loadLibrary(kind);
-      data.libAt[kind] = Date.now();
-      data.libError[kind] = null;
+      const res = await webApi('https://api.spotify.com/v1/me/playlists?limit=50');
+      const json = await res.json();
+      const entries = ((json && json.items) || []).map((p) => p && p.uri && ({
+        uri: p.uri, path: uriToPath(p.uri), title: String(p.name || '').slice(0, 120), type: 'playlist',
+        sub: `Playlist${p.owner && p.owner.display_name ? ` · ${p.owner.display_name}` : ''}`,
+        img: bestSource((p.images || []).map((i) => ({ url: i.url, width: i.width }))),
+      })).filter((e) => e && e.path && e.title);
+      if (entries.length) {
+        data.library = entries;
+        data.libraryAt = Date.now();
+      }
+      data.libraryError = null;
     } catch (err) {
-      data.libError[kind] = String(err && err.message ? err.message : err);
-      data.libErrorAt[kind] = Date.now();
+      data.libraryError = String(err && err.message ? err.message : err);
       note('library', err);
-    } finally {
-      data.loading.delete(kind);
-      renderScreens();
     }
+    renderScreens();
   }
 
-  let screens = null; // { tabs, home, library, sidePanel }
+  let screens = null; // { top, home, library, sideBar }
   let libraryKind = 'playlists';
   let libraryShown = false;
+  const LIBRARY_KINDS = [['playlists', 'Playlists', ['playlist', 'collection']], ['albums', 'Albums', ['album']], ['artists', 'Artists', ['artist']], ['podcasts', 'Podcasts', ['show', 'audiobook']]];
 
   function openEntry(entry) {
     const path = entry.path || uriToPath(entry.uri);
@@ -2006,43 +2128,46 @@
     const p = document.createElement('p');
     p.textContent = text;
     box.append(p);
-    if (actionText) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'hl-btn';
-      b.textContent = actionText;
-      b.addEventListener('click', action);
-      box.append(b);
-    }
+    if (actionText) box.append(panelButton(actionText, action));
     return box;
   }
 
+  function placeholders(count, cls) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const ph = document.createElement('div');
+      ph.className = `${cls} hl-tile-placeholder`;
+      frag.append(ph);
+    }
+    return frag;
+  }
+
   function renderHome(el) {
-    const key = `${data.homeAt}|${data.homeError}|${data.loading.has('home')}|${el.clientHeight}`;
+    const waited = Date.now() - data.since > 15000;
+    const key = `${data.libraryAt}|${data.recentsKey}|${el.clientHeight}|${waited}|${data.libraryError}`;
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.textContent = '';
-    if (!data.home) {
-      if (data.homeError) {
-        el.append(messageBox(`Couldn't load your music (${data.homeError.slice(0, 60)}).`, 'Show Spotify\'s Home', () => updateSettings({ heartlineHome: false })));
+    const playlistsAll = (data.library || []).filter((e) => e.type === 'playlist');
+    const recentsAll = data.recents || [];
+    if (!data.library && !data.recents) {
+      if (waited) {
+        el.append(messageBox(`Couldn't load your music yet${data.libraryError ? ` (${data.libraryError.slice(0, 40)})` : ''}.`, 'Show Spotify\'s Home', () => updateSettings({ heartlineHome: false })));
       } else {
         el.append(sectionHead('Jump back in'));
         const grid = document.createElement('div');
         grid.className = 'hl-grid';
-        for (let i = 0; i < 8; i++) {
-          const ph = document.createElement('div');
-          ph.className = 'hl-tile hl-tile-placeholder';
-          grid.append(ph);
-        }
+        grid.append(placeholders(8, 'hl-tile'));
         el.append(grid);
       }
       return;
     }
     // Fit the screen, no scrolling: rows of two 56 px tiles, 8 px apart, under two headers.
     const rowsFit = Math.max(4, Math.floor((el.clientHeight - 2 * 48 - 24) / 64) || 8);
-    const playlists = data.home.playlists.filter((p) => !data.home.recents.slice(0, rowsFit * 2).some((r) => r.uri === p.uri));
-    const recentRows = playlists.length ? Math.max(2, Math.ceil(rowsFit * 0.6)) : rowsFit;
-    const recent = [LIKED, ...data.home.recents].slice(0, recentRows * 2);
+    const recentRows = playlistsAll.length ? Math.max(2, Math.ceil(rowsFit * 0.6)) : rowsFit;
+    const recent = [LIKED, ...recentsAll].slice(0, recentRows * 2);
+    const shown = new Set(recent.map((e) => e.path));
+    const playlists = playlistsAll.filter((e) => !shown.has(e.path));
     el.append(sectionHead('Jump back in'));
     const g1 = document.createElement('div');
     g1.className = 'hl-grid';
@@ -2058,11 +2183,10 @@
     }
   }
 
-  const LIBRARY_KINDS = [['playlists', 'Playlists'], ['albums', 'Albums'], ['artists', 'Artists'], ['podcasts', 'Podcasts']];
-
   function renderLibrary(el) {
     const kind = libraryKind;
-    const key = `${kind}|${data.libAt[kind]}|${data.libError[kind]}|${data.loading.has(kind)}`;
+    const waited = Date.now() - data.since > 15000;
+    const key = `${kind}|${data.libraryAt}|${data.libraryError}|${waited}`;
     if (el.dataset.key === key) return;
     el.dataset.key = key;
     el.textContent = '';
@@ -2070,7 +2194,6 @@
     head.className = 'hl-lib-head';
     const title = document.createElement('h1');
     title.textContent = 'Your Library';
-    head.append(title);
     const chips = document.createElement('div');
     chips.className = 'hl-chips';
     chips.setAttribute('role', 'tablist');
@@ -2083,66 +2206,41 @@
       c.textContent = label;
       c.addEventListener('click', () => {
         libraryKind = k;
-        ensureLibrary(k);
         renderScreens();
       });
       chips.append(c);
     }
-    head.append(chips);
+    head.append(title, chips);
     el.append(head);
     const list = document.createElement('div');
     list.className = 'hl-list';
-    if (kind === 'playlists') list.append(tileFor(LIKED, 'hl-row-item'));
-    const items = data.lib[kind];
-    if (items) {
-      items.forEach((e) => list.append(tileFor(e, 'hl-row-item')));
-      if (!items.length && kind !== 'playlists') list.append(messageBox(`No ${kind} saved yet.`));
-    } else if (data.libError[kind]) {
-      list.append(messageBox(`Couldn't load your ${kind} (${data.libError[kind].slice(0, 60)}).`, 'Try again', () => ensureLibrary(kind, true)));
+    const types = LIBRARY_KINDS.find(([k]) => k === kind)[2];
+    if (data.library) {
+      const items = data.library.filter((e) => types.includes(e.type));
+      if (kind === 'playlists' && !items.some((e) => e.liked)) list.append(tileFor(LIKED, 'hl-row-item'));
+      items.sort((x, y) => (y.liked ? 1 : 0) - (x.liked ? 1 : 0)).forEach((e) => list.append(tileFor(e, 'hl-row-item')));
+      if (!items.length && kind !== 'playlists') list.append(messageBox(`No ${kind} in your library.`));
+    } else if (waited) {
+      list.append(messageBox(`Couldn't load your library yet${data.libraryError ? ` (${data.libraryError.slice(0, 40)})` : ''}.`, 'Try again', () => {
+        data.fallbackAt = 0;
+        replayLibrary();
+        libraryFallback();
+      }));
     } else {
-      for (let i = 0; i < 6; i++) {
-        const ph = document.createElement('div');
-        ph.className = 'hl-row-item hl-tile-placeholder';
-        list.append(ph);
-      }
+      list.append(placeholders(6, 'hl-row-item'));
     }
     el.append(list);
   }
 
   function buildScreens() {
-    const tabs = document.createElement('nav');
-    tabs.id = 'hl-tabs';
-    tabs.setAttribute('aria-label', 'Heartline');
-    const tab = (id, label, icon, onClick) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'hl-tab';
-      b.dataset.tab = id;
-      b.append(svgIcon(icon));
-      const span = document.createElement('span');
-      span.textContent = label;
-      b.append(span);
-      b.addEventListener('click', (e) => {
-        e.preventDefault();
-        onClick();
-      });
-      tabs.append(b);
-    };
-    tab('home', 'Home', 'home', () => {
-      setLibraryShown(false);
-      if (location.pathname !== '/') navigate('/');
-      else ensureHome(true);
-    });
-    tab('search', 'Search', 'search', () => {
-      setLibraryShown(false);
-      if (!location.pathname.startsWith('/search')) navigate('/search');
-      setTimeout(() => {
-        const input = document.querySelector('#global-nav-bar input, [data-testid="search-input"]');
-        if (input) input.focus();
-      }, 250);
-    });
-    tab('library', 'Library', 'library', () => setLibraryShown(!libraryShown));
-    tab('heartline', 'Heartline', 'heart', () => openPanel());
+    const top = document.createElement('div');
+    top.id = 'hl-top';
+    const libraryBtn = makeButton('hl-top-btn', 'Your Library', 'library', () => setLibraryShown(!libraryShown));
+    libraryBtn.dataset.top = 'library';
+    libraryBtn.setAttribute('aria-pressed', 'false');
+    const settingsBtn = makeButton('hl-top-btn', 'Heartline settings', 'settings', () => openPanel());
+    settingsBtn.dataset.top = 'settings';
+    top.append(libraryBtn, settingsBtn);
     const home = document.createElement('div');
     home.id = 'hl-home';
     home.className = 'hl-screen';
@@ -2155,66 +2253,131 @@
     library.setAttribute('aria-label', 'Your Library');
     const sideBar = document.createElement('div');
     sideBar.id = 'hl-side-bar';
-    const sideClose = makeButton('', 'Close', 'close', () => setSidePanel(false));
-    sideBar.append(sideClose);
-    return { tabs, home, library, sideBar };
+    sideBar.append(makeButton('', 'Close', 'close', closePanels));
+    return { top, home, library, sideBar };
   }
 
   function setLibraryShown(shown) {
     if (libraryShown === shown) return;
     libraryShown = shown;
-    if (shown) ensureLibrary(libraryKind);
+    // The page's sidebar list is often only the first 50; ask for the rest when you look.
+    if (shown && data.library && data.library.length >= 50 && Date.now() - data.libraryAt > 5000) replayLibrary();
     renderScreens();
   }
 
-  function homeWanted() {
-    // Signed out, Spotify's page still has an anonymous token; there's no library to show.
-    return PHONE() && settings.heartlineHome && location.pathname === '/' && !!auth.headers.authorization &&
-      !document.querySelector('[data-testid="login-button"]');
+  function signedIn() {
+    return !!auth.headers.authorization && !document.querySelector('[data-testid="login-button"]');
   }
 
   function renderScreens() {
     const root = document.documentElement;
     const on = PHONE() && !!document.getElementById('main-view') && !!document.body;
-    if (root.classList.contains('hl-tabs') !== on) root.classList.toggle('hl-tabs', on);
+    if (root.classList.contains('hl-screens') !== on) root.classList.toggle('hl-screens', on);
     if (!on) return;
     if (!screens) screens = buildScreens();
-    for (const el of [screens.tabs, screens.home, screens.library, screens.sideBar]) if (!el.isConnected) document.body.append(el);
-    const showHome = homeWanted() && !libraryShown;
+    for (const el of [screens.top, screens.home, screens.library, screens.sideBar]) if (!el.isConnected) document.body.append(el);
+    const me = signedIn();
+    screens.top.querySelector('[data-top="library"]').hidden = !me;
+    if (!me) libraryShown = false;
+    // Signed out, Spotify's page still has an anonymous token; there's no library to show.
+    const showHome = me && settings.heartlineHome && location.pathname === '/' && !libraryShown;
     screens.home.hidden = !showHome;
     screens.library.hidden = !libraryShown;
-    if (showHome) {
-      ensureHome();
-      renderHome(screens.home);
-    }
+    if (me && !data.library && Date.now() - data.since > 8000) libraryFallback();
+    if (showHome) renderHome(screens.home);
     if (libraryShown) renderLibrary(screens.library);
-    const active = libraryShown ? 'library' : location.pathname === '/' ? 'home' : location.pathname.startsWith('/search') ? 'search' : '';
-    for (const b of screens.tabs.querySelectorAll('.hl-tab')) setAttr(b, 'aria-current', b.dataset.tab === active ? 'page' : null);
+    setAttr(screens.top.querySelector('[data-top="library"]'), 'aria-pressed', libraryShown ? 'true' : 'false');
   }
 
-  // Queue and devices open in Spotify's right-hand panel; on a phone it's shown full screen.
-  function setSidePanel(open) {
+  // Queue, devices and lyrics: Spotify shows them in its right-hand panel, a popover, or as a
+  // page. On a phone, Heartline shows whichever of those changed after the press.
+  function panelCandidates() {
+    return [...document.querySelectorAll('[data-hl-shell] > [data-hl-slot="side"], [data-hl-shell] > [data-hl-slot="overlay"]')];
+  }
+
+  function sizeOf(el) {
+    return (el.textContent || '').length + el.getElementsByTagName('*').length * 4;
+  }
+
+  function closePanels() {
     const root = document.documentElement;
-    document.querySelectorAll('[data-hl-side-active]').forEach((el) => {
-      if (!open) el.removeAttribute('data-hl-side-active');
-    });
-    if (!open) {
-      root.classList.remove('hl-side-open');
+    if (root.classList.contains('hl-popover-open')) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+    }
+    root.classList.remove('hl-side-open', 'hl-popover-open');
+    markOnly('data-hl-side-active', []);
+    markOnly('data-hl-popover-host', []);
+  }
+
+  function openSpotifyPanel(selector, what, retried = false) {
+    const before = new Map(panelCandidates().map((el) => [el, sizeOf(el)]));
+    const path = location.pathname;
+    if (!clickControl(selector)) {
+      note('panel', `${what}: no button`);
       return;
     }
-    const sides = [...document.querySelectorAll('[data-hl-shell] > [data-hl-slot="side"]')];
-    const panel = sides.sort((a, b) => textOf(b).length - textOf(a).length)[0];
-    if (!panel || !textOf(panel)) return false;
-    panel.setAttribute('data-hl-side-active', '');
-    root.classList.add('hl-side-open');
-    return true;
+    setSheetOpen(false);
+    setTimeout(() => {
+      if (location.pathname !== path) {
+        note('panel', `${what}: page ${location.pathname}`); // opened as a page; the page shows it
+        return;
+      }
+      let best = null;
+      let gain = 40;
+      let shrank = false;
+      for (const el of panelCandidates()) {
+        const g = sizeOf(el) - (before.get(el) || 0);
+        if (g > gain) {
+          best = el;
+          gain = g;
+        }
+        if (g < -40) shrank = true;
+      }
+      if (!best) {
+        // The panel was already open on this, and the press closed it: press again.
+        if (shrank && !retried) openSpotifyPanel(selector, what, true);
+        else note('panel', `${what}: nothing opened`);
+        return;
+      }
+      const root = document.documentElement;
+      closePanels();
+      if (best.getAttribute('data-hl-slot') === 'side' || best.id === 'lyrics-cinema') {
+        markOnly('data-hl-side-active', [[best, '']]);
+        root.classList.add('hl-side-open');
+      } else {
+        markOnly('data-hl-popover-host', [[best, '']]);
+        root.classList.add('hl-popover-open');
+      }
+      note('panel', `${what}: ${best.getAttribute('data-hl-slot')}${best.id ? `#${best.id}` : ''} (+${gain})`);
+    }, 450);
   }
 
-  function openSpotifyPanel(selector) {
-    if (!clickControl(selector)) return;
-    setSheetOpen(false);
-    // Spotify fills its panel after the click; a popover (devices, sometimes) needs nothing from us.
-    setTimeout(() => setSidePanel(true), 350);
+  /** The Back button (from the app): close what's open, else back a page; at Home, say so. */
+  function goBack() {
+    const root = document.documentElement;
+    const reply = (atRoot) => window.postMessage({ source: 'heartline-page', type: 'back', root: atRoot }, window.location.origin);
+    if (panel && panel.open) {
+      panel.close();
+      return reply(false);
+    }
+    if (root.classList.contains('hl-popover-open') || root.classList.contains('hl-side-open')) {
+      closePanels();
+      return reply(false);
+    }
+    if (player && !player.sheet.hidden) {
+      setSheetOpen(false);
+      return reply(false);
+    }
+    if (libraryShown) {
+      setLibraryShown(false);
+      return reply(false);
+    }
+    if (location.pathname !== '/') {
+      if (history.length > 1) history.back();
+      else navigate('/');
+      return reply(false);
+    }
+    return reply(true);
   }
 
   /** Spotify can rewrite <html>'s classes; put ours back. */
@@ -2329,6 +2492,9 @@
       case 'open-settings':
         openPanel();
         return true;
+      case 'back':
+        goBack();
+        return true;
       default:
         return false;
     }
@@ -2346,7 +2512,7 @@
   // ------------------------------------------------------------------- start
 
   // Changes inside Heartline's own UI (the phone player ticking, the panel) need no rescan.
-  const OWN_UI = '#hl-mini, #hl-sheet, .hl-panel, #hl-tabs, #hl-home, #hl-library, #hl-side-bar';
+  const OWN_UI = '#hl-mini, #hl-sheet, .hl-panel, #hl-top, #hl-home, #hl-library, #hl-side-bar';
   const observer = new MutationObserver((records) => {
     if (records.every((r) => {
       const el = r.target.nodeType === 1 ? r.target : r.target.parentElement;
@@ -2368,6 +2534,9 @@
     scheduleScan();
     if (IN_APP) setInterval(postState, 1000);
     if (ANDROID) window.addEventListener('resize', scheduleScan);
+    const later = () => setTimeout(() => discoverHashes().catch((err) => note('hash scan', err)), 3000);
+    if (document.readyState === 'complete') later();
+    else window.addEventListener('load', later, { once: true });
     if (ANDROID) setInterval(() => {
       if (document.documentElement.classList.contains('hl-mini-on')) renderPlayer();
     }, 500);

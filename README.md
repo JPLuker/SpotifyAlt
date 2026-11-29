@@ -17,12 +17,13 @@ The Spotify web player as its own app, with the heart button back and Spotify re
 
 Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" run (Actions tab, `spotifyalt-android` artifact). It's signed with your release key, so each new one installs over the last and keeps you signed in. The `-debug.apk` beside it is for troubleshooting only. arm64 only, which covers current phones.
 
-- **Phone layout:** a tab bar at the bottom: **Home**, **Search**, **Library** and **Heartline** (settings). The page fits the screen; shelves scroll sideways and song lists show title and length only.
-- **Home:** Heartline's own Home shows only your music, sized to fit one screen with no scrolling: Liked Songs, what you played lately, and your playlists. No recommendations, nothing promoted. Turn it off in Heartline settings to get Spotify's Home back (its filter chips and big recommendation cards stay hidden unless you switch them on).
-- **Library:** your playlists (Liked Songs first), albums, artists and podcasts, one tap from the tab bar.
+- **Phone layout:** the top bar has Spotify's search, then **Library** and **Settings** at the right. There's no Home button: Home is always one Back away. The page fits the screen; shelves scroll sideways and song lists show title and length only.
+- **Home:** Heartline's own Home shows only your music, sized to fit one screen: Liked Songs, your Recents (from Spotify's Jump back in) and your playlists. No recommendations, nothing promoted. It's built from what Spotify's page already loads, so it makes no extra requests. Turn it off in settings to get Spotify's Home back; promoted shelves and big recommendation cards stay hidden there.
+- **Library:** your playlists (Liked Songs first), albums, artists and podcasts.
+- **Back:** closes whatever is open (Library, settings, the full player, the queue), then goes back through pages to Home. On Home, Back sends the app to the background and the music keeps playing.
 - **Player:** the mini player has the heart, play/pause and next. Tap it for the full player: big cover, seek bar, shuffle, previous, next, repeat, and Devices, Lyrics and Queue. Every button presses Spotify's own, so the queue and state stay Spotify's.
 - **Updates:** SpotifyAlt checks for a new version once a day and tells you in a notification. Tap **Update**, then confirm in Android's installer. Music stops while it installs. Heartline settings has **Check now**, and switches for the daily check and for test builds.
-- **Settings:** the **Heartline** tab (or long-press the app icon and choose **Heartline settings**). You can turn the restyle, the hearts and the phone layout on or off there, and add your own CSS. **Copy diagnostic info** copies what's needed to fix a problem (no passwords or tokens).
+- **Settings:** the gear at the top right (or long-press the app icon and choose **Heartline settings**). Spotify settings, Account and Log out are there too, since the profile menu is gone. You can turn the restyle, the hearts and the phone layout on or off there, and add your own CSS. **Copy diagnostic info** copies what's needed to fix a problem (no passwords or tokens).
 - **Back** goes back a page. At the start page it sends the app to the background so music keeps playing.
 - Spotify web links open in SpotifyAlt when you pick it from the "Open with" list.
 

@@ -700,7 +700,7 @@ html.hl-mini-on #hl-mini {
   z-index: 40;
   left: 8px;
   right: 8px;
-  bottom: calc(var(--hl-tabs-h, 0px) + 8px);
+  bottom: 8px;
   height: 64px;
   box-sizing: border-box;
   padding: 0 4px 0 8px;
@@ -1042,88 +1042,59 @@ html.hl-mini-on #hl-sheet:not([hidden]) {
   height: 30px;
 }
 
-/* 6g. Tab bar and Heartline's screens (Home, Library). */
-html.hl-tabs {
-  --hl-tabs-h: 56px;
-}
+/* 6g. Top bar and Heartline's screens (Home, Library). No bottom bar: Home is one Back away. */
 
-html.hl-tabs [data-hl-shell] {
-  box-sizing: border-box !important;
-  padding-bottom: var(--hl-tabs-h) !important;
-}
-
-/* The tab bar has Home, Search and Library: the nav keeps search, notifications, profile. */
-html.hl-tabs #global-nav-bar [data-testid='home-button'],
-html.hl-tabs #hl-library-button {
+/* The top bar keeps Spotify's search; Library and Settings sit at the right (#hl-top). The
+   Home button, logo, profile menu, notifications, listening activity and app install go. */
+html.hl-screens #global-nav-bar [data-testid='home-button'],
+html.hl-screens #global-nav-bar [data-testid='whats-new-feed-button'],
+html.hl-screens #global-nav-bar [data-testid='friend-activity-button'],
+html.hl-screens #global-nav-bar [data-testid='user-widget-link'],
+html.hl-screens #global-nav-bar a[href*='/download'],
+html.hl-screens #hl-library-button {
   display: none !important;
 }
 
-#hl-tabs,
+html.hl-screens #global-nav-bar {
+  padding-right: 112px !important;
+}
+
+#hl-top,
 .hl-screen,
 #hl-side-bar {
   display: none;
 }
 
-html.hl-tabs #hl-tabs {
+html.hl-screens #hl-top {
   display: flex;
+  gap: 4px;
   position: fixed;
-  z-index: 45;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--hl-tabs-h);
-  background: var(--hl-canvas);
-  border-top: 1px solid var(--hl-border);
-  font: 500 11px/14px var(--hl-font);
+  z-index: 46;
+  top: calc((var(--hl-nav-h, 56px) - 44px) / 2);
+  right: 12px;
 }
 
-.hl-tab {
-  appearance: none;
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--hl-text-3);
-  font: inherit;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.hl-tab svg {
-  width: 24px;
-  height: 24px;
-  fill: currentColor;
-}
-
-.hl-tab[data-tab='heartline'] svg path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linejoin: round;
-}
-
-.hl-tab[aria-current='page'] {
+.hl-top-btn {
   color: var(--hl-text);
+  background: var(--hl-surface-2);
 }
 
-.hl-tab:focus-visible {
-  outline: 2px solid var(--hl-focus);
-  outline-offset: -4px;
-  border-radius: 8px;
+.hl-top-btn svg {
+  width: 22px;
+  height: 22px;
 }
 
-html.hl-tabs .hl-screen:not([hidden]) {
+.hl-top-btn[aria-pressed='true'] {
+  background: var(--hl-accent);
+  color: var(--hl-on-accent);
+}
+
+html.hl-screens .hl-screen:not([hidden]) {
   display: block;
   position: fixed;
   z-index: 3;
   top: var(--hl-nav-h, 56px);
-  bottom: var(--hl-bar-h, var(--hl-tabs-h));
+  bottom: var(--hl-bar-h, 0px);
   left: 0;
   right: 0;
   margin: 0;
@@ -1137,7 +1108,7 @@ html.hl-tabs .hl-screen:not([hidden]) {
 }
 
 /* Home fits the screen (renderHome counts the rows), so it doesn't scroll. */
-html.hl-tabs #hl-home:not([hidden]) {
+html.hl-screens #hl-home:not([hidden]) {
   overflow: hidden;
 }
 
@@ -1311,7 +1282,7 @@ html.hl-phone.hl-side-open [data-hl-side-active] {
   position: fixed !important;
   z-index: 55;
   top: calc(var(--hl-nav-h, 56px) + 48px) !important;
-  bottom: var(--hl-tabs-h, 0px) !important;
+  bottom: 0 !important;
   left: 0 !important;
   right: 0 !important;
   width: auto !important;
@@ -1335,6 +1306,20 @@ html.hl-side-open #hl-side-bar {
   padding: 0 8px;
   background: var(--hl-canvas);
   color: var(--hl-text);
+}
+
+/* A Spotify popover (devices, sometimes) anchored to the hidden bar: shown as a bottom sheet. */
+html.hl-popover-open [data-hl-popover-host] :is([data-popper-placement], [role='dialog'], [role='menu'], [style*='translate']):not(:is([data-popper-placement], [role='dialog'], [role='menu'], [style*='translate']) *) {
+  position: fixed !important;
+  inset: auto 8px 8px 8px !important;
+  transform: none !important;
+  translate: none !important;
+  width: auto !important;
+  max-width: none !important;
+  max-height: 70vh !important;
+  overflow: auto !important;
+  z-index: 70 !important;
+  visibility: visible !important;
 }
 
 /* Sheet extras: devices, lyrics, queue. */
@@ -1414,4 +1399,26 @@ html.hl-hide-upsell a[href*='/premium'],
 html.hl-hide-upsell a[href='/download'],
 html.hl-hide-upsell a[href*='/download?'] {
   display: none !important;
+}
+
+/* Settings: everything past the main switches folds under "More". */
+.hl-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--hl-border);
+}
+
+.hl-more summary {
+  padding: 12px 0;
+  color: var(--hl-text-2);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hl-more summary:focus-visible {
+  outline: 2px solid var(--hl-focus);
+  outline-offset: 2px;
+}
+
+.hl-account {
+  flex-wrap: wrap;
 }

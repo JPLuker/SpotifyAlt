@@ -50,8 +50,9 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // At the start page, go to the background instead of closing, so music keeps playing.
-                if (PlayerSession.canGoBack) PlayerSession.goBack() else moveTaskToBack(true)
+                // The page closes what's open or goes back a page; at Home the app goes to the
+                // background instead of closing, so music keeps playing.
+                PlayerSession.back()
             }
         })
 

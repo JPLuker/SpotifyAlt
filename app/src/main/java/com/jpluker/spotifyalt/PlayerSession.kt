@@ -3,6 +3,8 @@ package com.jpluker.spotifyalt
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -138,6 +140,34 @@ object PlayerSession {
 
     fun goBack() {
         session?.goBack()
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    @Volatile private var backPending = false
+
+    /**
+     * The Back button. The page decides: it closes what's open (Library, the player, settings)
+     * or goes back a page, and at Home it answers "root" and the app goes to the background so
+     * music keeps playing. If the page doesn't answer, browser history as before.
+     */
+    fun back() {
+        val p = port
+        if (p == null) {
+            backFallback()
+            return
+        }
+        backPending = true
+        p.postMessage(JSONObject().put("command", "back"))
+        main.postDelayed({
+            if (backPending) {
+                backPending = false
+                backFallback()
+            }
+        }, 700)
+    }
+
+    private fun backFallback() {
+        if (canGoBack) goBack() else MainActivity.current?.get()?.moveTaskToBack(true)
     }
 
     // ------------------------------------------------------------------ state
@@ -342,6 +372,10 @@ object PlayerSession {
                     if (state.playing) startMediaService()
                 }
                 "hello" -> Log.i(TAG, "Heartline connected")
+                "back" -> {
+                    backPending = false
+                    if (json.optBoolean("root")) main.post { MainActivity.current?.get()?.moveTaskToBack(true) }
+                }
                 "update" -> Updater.handle(appContext, json, MainActivity.current?.get())
                 "diag" -> json.optJSONObject("diag")?.let { d ->
                     val layout = d.optJSONObject("layout")

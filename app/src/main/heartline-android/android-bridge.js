@@ -67,6 +67,10 @@
       if (port && req) port.postMessage({ type: 'update', ...req });
       return;
     }
+    if (data.type === 'back') {
+      if (port) port.postMessage({ type: 'back', root: data.root === true });
+      return;
+    }
     if (data.type === 'diag') {
       if (port) port.postMessage({ type: 'diag', diag: clone(data.diag) });
       else pendingDiag = clone(data.diag);

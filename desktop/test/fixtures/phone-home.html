@@ -53,7 +53,7 @@
 <div class="Root" data-testid="root"><div class="shell">
   <div id="global-nav-bar">
     <div><button class="nb e-button" data-testid="home-button" aria-label="Home">H</button><button class="nb e-button" aria-label="Search">S</button></div>
-    <div><a href="/premium">Explore Premium</a><button class="nb e-button" aria-label="What's New">N</button><button class="nb e-button" aria-label="Joseph">J</button></div>
+    <div><a href="/premium">Explore Premium</a><button class="nb e-button" data-testid="whats-new-feed-button" aria-label="What's New">N</button><button class="nb e-button" data-testid="user-widget-link" aria-label="Joseph">J</button></div>
   </div>
   <div id="Desktop_LeftSidebar_Id"><nav>Your Library</nav></div>
   <div id="main-view"><div class="main-view-container__scroll-node">
@@ -128,6 +128,15 @@
       const u = String(url);
       if (u.includes('pathfinder')) {
         const body = JSON.parse((init && init.body) || '{}');
+        if (body.operationName === 'libraryV3') {
+          const names = ['DeepDive · Pop Smoke', 'DeepDive · IDK', 'Workout', 'Road trip', 'Punk', 'Hardcore 2026', 'Chill', 'Gym', 'Sad boy hours', 'Old school'];
+          const items = [{ item: { data: { uri: 'spotify:user:joseph:collection', name: 'Liked Songs' } } },
+            ...names.map((n, i) => ({ item: { data: { uri: `spotify:playlist:P${i}`, name: n, ownerV2: { data: { name: 'Joseph' } } } } })),
+            { item: { data: { uri: 'spotify:album:A1', name: 'Nevermind', artists: { items: [{ uri: 'spotify:artist:N', profile: { name: 'Nirvana' } }] } } } }];
+          const res = { ok: true, status: 200, json: async () => ({ data: { me: { libraryV3: { items } } } }) };
+          res.clone = () => res;
+          return res;
+        }
         const uris = (body.variables && body.variables.uris) || [];
         return { ok: true, status: 200, json: async () => ({ data: { lookup: uris.map(() => ({ data: { saved: true } })) } }) };
       }
@@ -143,8 +152,12 @@
     };
     const s = document.createElement('script');
     s.src = src;
+    // Spotify's Home has your Recents; the preview adds that shelf.
+    document.getElementById('home-sections').insertAdjacentHTML('afterbegin', '<section><div class="head"><h2>Jump back in</h2><a href="/section/r">Show all</a></div><div class="grid">' +
+      ['Ugly', 'good kid, m.A.A.d city', 'The Black Parade', 'Enema of the State', 'Nirvana Radio'].map((n, i) => `<div class="card"><img alt="" src=""><a href="/album/R${i}">${n}</a></div>`).join('') + '</div></section>');
     s.onload = () => {
-      if (lib) setTimeout(() => document.querySelector('#hl-tabs [data-tab="library"]').click(), 300);
+      window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 } }) });
+      if (lib) setTimeout(() => document.querySelector('#hl-top [data-top="library"]').click(), 500);
       if (sheet) setTimeout(() => document.querySelector('.hl-mini-open') && document.querySelector('.hl-mini-open').click(), 300);
       return window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: '{}' });
     };

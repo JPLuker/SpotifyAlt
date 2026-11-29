@@ -20,7 +20,7 @@ Read [JPLuker/InternalDesignGuidelines](https://github.com/JPLuker/InternalDesig
 | `app/src/main/java/.../UrlPolicy.kt` | What loads in the app, what goes to the browser, what's blocked |
 | `app/src/main/java/.../PlayerState.kt` | Now-playing state; parses the extension's messages |
 | `app/src/main/heartline-android/` | Android-only extension files: main-world flag (platform spoof, Widevine check, CI layout report and `?hl-selftest=1` navigation test), isolated bridge, manifest overlay |
-| `extension/heartline.js` (phone sections) | Phone layout, Heartline's player (mini + sheet), tab bar, Heartline Home and Library (Web API), in-place navigation |
+| `extension/heartline.js` (phone sections) | Phone layout, Heartline's player (mini + sheet), top bar (Library, Settings), Heartline Home and Library (from the page's own `libraryV3` answer and Home shelves), Back handling, in-place navigation |
 | `desktop/scripts/phone-preview.sh` | Headless Chrome screenshots of `desktop/test/fixtures/phone-home.html` at phone width (Home, player sheet, Library) |
 | `app/src/main/java/.../Updater.kt`, `UpdateFeed.kt` | In-app updates from GitHub Releases: daily check, hash + package + version + signer checks, Android's installer |
 | `app/scripts/setup-signing.sh` | Joseph's one-line release key setup (SECURITY-BASELINE 2.1) |
@@ -71,4 +71,4 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **Android signing:** Joseph's release key is in the repo's secrets (set up 2026-11-29 with `app/scripts/setup-signing.sh`). CI's `SpotifyAlt-<v>-Android-arm64.apk` is signed with it and installs over the last one; the `-debug.apk` beside it uses CI's throwaway key. The `qa` build type (release settings, debug key) exists only for the emulator test.
 
 ## Waiting on Joseph
-A phone test of 0.4.8 and **Copy diagnostic info** from the Heartline tab (the heart: issue #6), what "acts like a Linux computer" in settings means (issue #6), and the app and tray icons (human-made art, issue #3).
+A phone test of 0.4.9 (heart saves, Library, Home, queue/devices, Back) with **Copy diagnostic info** from the gear (issue #6), what "acts like a Linux computer" in settings means (issue #6), and the app and tray icons (human-made art, issue #3).

@@ -105,7 +105,7 @@ const HOME = `<div id="main-view"><div class="list">
   <div class="footer"><a href="https://www.instagram.com/spotify">ig</a><a href="https://www.spotify.com/legal/">Legal</a></div>
 </div></div>`;
 
-test('Home shelves: promo cards hidden by default, others shown and listed', async () => {
+test('Home shelves: promo cards hidden by default, others shown, no shelf names saved', async () => {
   const { w, d } = setup(HOME);
   await tick();
   const by = (name) => d.querySelector(`[data-hl-shelf="${name}"]`);
@@ -114,8 +114,14 @@ test('Home shelves: promo cards hidden by default, others shown and listed', asy
   assert.ok(!by('Trending songs').hasAttribute('data-hl-hidden'));
   assert.ok(d.querySelector('.shelf.a').getAttribute('data-hl-shelf'), 'the whole shelf box is marked');
   assert.equal(d.querySelector('.shelf.b').getAttribute('data-hl-shelf'), 'New release from…');
-  const seen = JSON.parse(w.localStorage.getItem('heartline.shelvesSeen'));
-  assert.deepEqual([...seen].sort(), ['Made For Joseph', 'New release from…', 'Trending songs']);
+  assert.equal(w.localStorage.getItem('heartline.shelvesSeen'), null, 'no per-shelf names (they were Spotify\'s personal headers)');
+  try {
+    w.__heartline.openPanel();
+  } catch (err) {
+    // jsdom has no dialog.showModal; the panel is built before that
+  }
+  assert.ok(d.querySelector('.hl-panel'), 'settings built');
+  assert.equal(d.querySelector('.hl-panel .hl-shelves'), null, 'no shelf switches in settings');
   assert.equal(d.querySelector('.footer').getAttribute('data-hl-bloat'), 'footer', 'site footer marked');
   assert.equal(d.querySelector('.list').getAttribute('data-hl-bloat'), null, 'not the whole page');
 });
