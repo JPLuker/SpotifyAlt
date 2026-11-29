@@ -94,11 +94,13 @@ test('Android: bar splits into track and controls by cover art and play button',
   assert.equal(d.querySelector('.right').getAttribute('data-hl-np'), 'extra');
 });
 
-const HOME = `<div id="main-view">
-  <section aria-label="Made For Joseph"><h2>Made For Joseph</h2><section aria-label="inner"><h2>Inner</h2></section></section>
-  <section><p>New release from</p><h2>Kanye West</h2></section>
-  <section><h2>Trending songs</h2></section>
-</div>`;
+const HOME = `<div id="main-view"><div class="list">
+  <div class="shelf a"><div class="head"><span>Made For</span> <a href="/section/1">Joseph</a><a href="/section/1"><span>Show all</span></a></div>
+    <div class="cards"><div><h3>Daily Mix 1</h3></div><div><h3>Daily Mix 2</h3></div></div></div>
+  <div class="shelf b"><div class="head"><span>New release from</span><h2>Kanye West</h2></div><div>OUT OF MY MIND</div></div>
+  <div class="shelf c"><div class="head"><h2>Trending songs</h2><a href="/section/2">Show all</a></div><div>cards</div></div>
+  <div class="footer"><a href="https://www.instagram.com/spotify">ig</a><a href="https://www.spotify.com/legal/">Legal</a></div>
+</div></div>`;
 
 test('Home shelves: promo cards hidden by default, others shown and listed', async () => {
   const { w, d } = setup(HOME);
@@ -107,9 +109,12 @@ test('Home shelves: promo cards hidden by default, others shown and listed', asy
   assert.ok(by('New release from…').hasAttribute('data-hl-hidden'));
   assert.ok(!by('Made For Joseph').hasAttribute('data-hl-hidden'));
   assert.ok(!by('Trending songs').hasAttribute('data-hl-hidden'));
-  assert.equal(d.querySelector('[data-hl-shelf="Inner"]'), null, 'nested sections are part of their shelf');
+  assert.ok(d.querySelector('.shelf.a').getAttribute('data-hl-shelf'), 'the whole shelf box is marked');
+  assert.equal(d.querySelector('.shelf.b').getAttribute('data-hl-shelf'), 'New release from…');
   const seen = JSON.parse(w.localStorage.getItem('heartline.shelvesSeen'));
   assert.deepEqual([...seen].sort(), ['Made For Joseph', 'New release from…', 'Trending songs']);
+  assert.equal(d.querySelector('.footer').getAttribute('data-hl-bloat'), 'footer', 'site footer marked');
+  assert.equal(d.querySelector('.list').getAttribute('data-hl-bloat'), null, 'not the whole page');
 });
 
 test('Home shelves: switching one off hides it and is saved', async () => {

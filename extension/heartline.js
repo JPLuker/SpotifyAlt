@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -609,6 +609,7 @@
     ensureRootClasses();
     if (PHONE()) layoutPhone();
     applyShelves();
+    markBloat();
     refreshNowPlayingFromApi();
     const natives = document.querySelectorAll(SEL.native);
     // Hearts whose Spotify button is gone (React re-rendered) go too.
@@ -684,6 +685,10 @@
       list.append(label);
     }
 
+    const updates = document.createElement('div');
+    updates.className = 'hl-updates';
+    updates.hidden = !ANDROID;
+
     const shelfHead = document.createElement('h3');
     shelfHead.className = 'hl-panel-sub';
     shelfHead.textContent = 'Home shelves';
@@ -742,7 +747,7 @@
     ver.className = 'hl-version';
     ver.textContent = `v${VERSION}`;
 
-    dialog.append(head, list, shelfHead, shelfList, cssLabel, state, copy, copyOut, ver);
+    dialog.append(head, list, updates, shelfHead, shelfList, cssLabel, state, copy, copyOut, ver);
     dialog.addEventListener('keydown', (e) => e.stopPropagation()); // keep Spotify's shortcuts out of the panel
     return dialog;
   }
@@ -752,6 +757,70 @@
     if (status.auth !== 'ready') return 'Hearts: waiting for Spotify to sign in';
     if (status.lookup === 'failed') return `Hearts: lookup failed (${status.lastError}). Showing Spotify's button instead.`;
     return 'Hearts: working';
+  }
+
+  // ------------------------------------------------------- Android updates
+
+  let updateState = null;
+
+  function askApp(request) {
+    window.postMessage({ source: 'heartline-page', type: 'update', request }, window.location.origin);
+  }
+
+  function renderUpdates() {
+    const box = panel && panel.querySelector('.hl-updates');
+    if (!box) return;
+    box.textContent = '';
+    const headEl = document.createElement('h3');
+    headEl.className = 'hl-panel-sub';
+    headEl.textContent = 'Updates';
+    box.append(headEl);
+    const st = updateState;
+    if (!st) {
+      const p = document.createElement('p');
+      p.className = 'hl-status';
+      p.textContent = 'Waiting for the app…';
+      box.append(p);
+      return;
+    }
+    for (const [key, text] of [['auto', 'Check once a day'], ['test', 'Include test builds']]) {
+      const label = document.createElement('label');
+      label.className = 'hl-row';
+      const span = document.createElement('span');
+      span.textContent = text;
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.className = 'hl-switch';
+      input.setAttribute('role', 'switch');
+      input.checked = !!st[key];
+      input.addEventListener('change', () => askApp({ action: 'set', key, value: input.checked }));
+      label.append(span, input);
+      box.append(label);
+    }
+    const line = document.createElement('p');
+    line.className = 'hl-status';
+    line.setAttribute('role', 'status');
+    line.textContent = `${String(st.installed || '').slice(0, 20)} installed. ${String(st.status || '').slice(0, 160)}`;
+    box.append(line);
+    const actions = document.createElement('div');
+    actions.className = 'hl-actions';
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'hl-btn';
+    check.textContent = 'Check now';
+    check.disabled = !!st.busy;
+    check.addEventListener('click', () => askApp({ action: 'check' }));
+    actions.append(check);
+    if (typeof st.available === 'string' && st.available) {
+      const install = document.createElement('button');
+      install.type = 'button';
+      install.className = 'hl-btn hl-btn-primary';
+      install.textContent = `Update to ${st.available.slice(0, 20)}`;
+      install.disabled = !!st.busy;
+      install.addEventListener('click', () => askApp({ action: 'install' }));
+      actions.append(install);
+    }
+    box.append(actions);
   }
 
   function renderShelfSwitches(container) {
@@ -799,6 +868,23 @@
     return out.join(' ');
   }
 
+  function outlineOf(root, max = 70, maxDepth = 5) {
+    if (!root) return 'none';
+    const out = [];
+    const walk = (el, depth) => {
+      for (const c of el.children) {
+        if (out.length >= max || depth > maxDepth) return;
+        const tid = c.getAttribute('data-testid');
+        const aria = c.getAttribute('aria-label');
+        const own = [...c.childNodes].filter((n) => n.nodeType === 3).map((n) => n.nodeValue.trim()).join(' ').slice(0, 24);
+        out.push(`${depth}:${c.tagName.toLowerCase()}${c.id ? `#${c.id}` : ''}${tid ? `[${tid}]` : ''}${aria ? `(${aria.slice(0, 24)})` : ''}${own ? `"${own}"` : ''}${c.getAttribute('data-hl-shelf') ? `<shelf:${c.getAttribute('data-hl-shelf').slice(0, 20)}>` : ''}`);
+        walk(c, depth + 1);
+      }
+    };
+    walk(root, 0);
+    return out.join(' ');
+  }
+
   function diagnosticText() {
     const dialogs = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="alert"]')]
       .filter((d) => !d.classList.contains('hl-panel') && d.offsetParent !== null)
@@ -819,6 +905,9 @@
       `Layout: ${slots}`,
       `Now playing: ${currentTrackUri() || 'unknown'} (dealer ${dealerTrackUri ? 'yes' : 'no'}, api ${apiTrackUri ? 'yes' : 'no'})`,
       `Player bar: ${barOutline()}`,
+      `Nav: ${outlineOf(document.getElementById('global-nav-bar'), 30, 3)}`,
+      `Shelves: ${[...document.querySelectorAll('[data-hl-shelf]')].map((s) => `${s.getAttribute('data-hl-shelf')}${s.hasAttribute('data-hl-hidden') ? ' (off)' : ''}`).join(' | ') || 'none'}`,
+      `Page: ${outlineOf(document.querySelector('#main-view .main-view-container__scroll-node') || document.getElementById('main-view'), 90, 6)}`,
       `Dialogs: ${dialogs.join(' | ') || 'none'}`,
       'Recent problems:',
       ...(diagLog.length ? diagLog : ['none']),
@@ -838,6 +927,10 @@
     });
     panel.querySelector('.hl-status').textContent = statusText();
     renderShelfSwitches(panel.querySelector('.hl-shelves'));
+    if (ANDROID) {
+      renderUpdates();
+      askApp({ action: 'state' });
+    }
     if (!panel.open) panel.showModal();
   }
 
@@ -865,35 +958,91 @@
     return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string').slice(0, 60) : [];
   })();
 
-  function shelfName(section) {
-    const text = (section.innerText || section.textContent || '').trim().slice(0, 200);
-    // Page text runs words together ("New release fromKanye West"), so no word boundary here.
-    if (/^New release from/i.test(text)) return 'New release from…';
-    if (/^(Promoted|Sponsored)/i.test(text)) return 'Promoted';
-    const label = section.getAttribute('aria-label');
-    if (label && label.trim()) return label.trim().slice(0, 80);
-    const heading = section.querySelector('h2, [data-encore-id="text"][role="heading"], [role="heading"]');
-    return heading ? (heading.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 80) || null : null;
+  // Shelves are found by their header text, not Spotify's markup: every shelf has a
+  // "Show all" link, promo shelves say "New release from" or "Promoted". A shelf is the
+  // biggest box around one of those that holds no other.
+  const SHELF_MARKERS = new Map([
+    ['show all', null],
+    ['new release from', 'New release from…'],
+    ['promoted', 'Promoted'],
+    ['sponsored', 'Promoted'],
+  ]);
+
+  function textOf(el) {
+    return ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim();
+  }
+
+  function shelfMarkers(root) {
+    const out = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const t = node.nodeValue.trim().toLowerCase();
+      if (SHELF_MARKERS.has(t) && node.parentElement) out.push({ el: node.parentElement, fixed: SHELF_MARKERS.get(t), text: node.nodeValue.trim() });
+      if (out.length > 80) break;
+    }
+    return out;
+  }
+
+  function shelfFor(marker, markers, root) {
+    let el = marker.el;
+    while (el.parentElement && el.parentElement !== root) {
+      const parent = el.parentElement;
+      if (markers.some((m) => m !== marker && parent.contains(m.el))) break;
+      el = parent;
+    }
+    return el;
+  }
+
+  function shelfNameFor(marker, shelf) {
+    if (marker.fixed) return marker.fixed;
+    // The header: the smallest box around "Show all" that has more text than it.
+    for (let el = marker.el.parentElement; el && el !== shelf.parentElement; el = el.parentElement) {
+      const t = textOf(el);
+      if (t.length > marker.text.length + 1) {
+        const name = t.replace(/show all/gi, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+        return name || null;
+      }
+    }
+    return null;
   }
 
   function applyShelves() {
     const main = document.getElementById('main-view') || document.querySelector('main');
     if (!main) return;
     const hidden = new Set(settings.hiddenShelves || []);
+    const markers = shelfMarkers(main);
     let learned = false;
-    for (const section of main.querySelectorAll('section')) {
-      if (section.parentElement && section.parentElement.closest('#main-view section, main section')) continue; // top-level only
-      const name = shelfName(section);
+    for (const marker of markers) {
+      const shelf = shelfFor(marker, markers, main);
+      if (shelf === main || shelf.contains(document.querySelector('.hl-panel'))) continue;
+      const name = shelfNameFor(marker, shelf);
       if (!name) continue;
-      if (section.getAttribute('data-hl-shelf') !== name) section.setAttribute('data-hl-shelf', name);
+      if (shelf.getAttribute('data-hl-shelf') !== name) shelf.setAttribute('data-hl-shelf', name);
       const hide = hidden.has(name);
-      if (section.hasAttribute('data-hl-hidden') !== hide) section.toggleAttribute('data-hl-hidden', hide);
+      if (shelf.hasAttribute('data-hl-hidden') !== hide) shelf.toggleAttribute('data-hl-hidden', hide);
       if (!shelvesSeen.includes(name)) {
         shelvesSeen = [...shelvesSeen, name].slice(-60);
         learned = true;
       }
     }
     if (learned) writeJson(SHELVES_SEEN_KEY, shelvesSeen);
+  }
+
+  // Website leftovers with no place in an app: the site footer (company, social and legal
+  // links) at the bottom of every page. Found by its links, marked for heartline.css.
+  function markBloat() {
+    const main = document.getElementById('main-view');
+    if (!main) return;
+    const social = main.querySelector('a[href*="instagram.com/spotify"], a[href*="facebook.com/Spotify"], a[href*="twitter.com/spotify"], a[href*="x.com/spotify"]');
+    if (!social) return;
+    let el = social;
+    // Climb to the footer block: stop before reaching a box that also holds shelves or rows.
+    while (el.parentElement && el.parentElement !== main) {
+      const parent = el.parentElement;
+      if (parent.querySelector('[data-hl-shelf], [data-testid="tracklist-row"], section')) break;
+      el = parent;
+    }
+    if (el.getAttribute('data-hl-bloat') !== 'footer') el.setAttribute('data-hl-bloat', 'footer');
   }
 
   function setShelfShown(name, shown) {
@@ -1136,6 +1285,10 @@
   window.addEventListener('message', (e) => {
     if (e.source !== window || !e.data || e.data.source !== 'heartline-app') return;
     if (e.data.type === 'command' && typeof e.data.command === 'string') runCommand(e.data.command);
+    if (e.data.type === 'update-state' && e.data.state && typeof e.data.state === 'object') {
+      updateState = e.data.state;
+      renderUpdates();
+    }
   });
 
   // ------------------------------------------------------------------- start

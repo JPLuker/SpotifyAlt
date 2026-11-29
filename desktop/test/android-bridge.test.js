@@ -90,3 +90,18 @@ test('the Widevine check result reaches the app, even if it arrives before the p
   const d = ports[0].sent.find((m) => m.type === 'diag');
   assert.equal(JSON.stringify(d.diag), '{"widevine":true,"keySystem":"com.widevine.alpha"}');
 });
+
+test('update requests go to the app and its state comes back to the page', async () => {
+  const { w, ports } = setup();
+  fromPage(w, { source: 'heartline-page', type: 'update', request: { action: 'check' } });
+  await tick();
+  assert.ok(ports[0].sent.some((m) => m.type === 'update' && m.action === 'check'));
+  const got = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'update-state') got.push(e.data.state);
+  });
+  ports[0].msgListeners.forEach((fn) => fn({ type: 'update-state', state: { installed: '0.4.1', status: 'Up to date' } }));
+  await tick();
+  assert.equal(got.length, 1);
+  assert.equal(got[0].status, 'Up to date');
+});

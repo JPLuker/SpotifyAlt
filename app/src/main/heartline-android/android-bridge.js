@@ -29,6 +29,10 @@
       return;
     }
     port.onMessage.addListener((msg) => {
+      if (msg && msg.type === 'update-state' && msg.state && typeof msg.state === 'object') {
+        window.postMessage({ source: 'heartline-app', type: 'update-state', state: clone(msg.state) }, window.location.origin);
+        return;
+      }
       if (msg && typeof msg.command === 'string') {
         window.postMessage({ source: 'heartline-app', type: 'command', command: msg.command }, window.location.origin);
       }
@@ -58,6 +62,11 @@
     if (event.source !== window) return;
     const data = event.data;
     if (!data || data.source !== 'heartline-page') return;
+    if (data.type === 'update' && data.request && typeof data.request.action === 'string') {
+      const req = clone(data.request);
+      if (port && req) port.postMessage({ type: 'update', ...req });
+      return;
+    }
     if (data.type === 'diag') {
       if (port) port.postMessage({ type: 'diag', diag: clone(data.diag) });
       else pendingDiag = clone(data.diag);

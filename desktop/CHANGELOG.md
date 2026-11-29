@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.1] — 2026-11-29
+### Changed
+- Home shelves are found by their "Show all" / "New release from" header text instead of `section` markup, so the switches work on Spotify's live pages.
+- The site footer (company, social and legal links) is gone.
+- Diagnostics outline the nav, the shelves and the page.
+
 ## [0.3.0] — 2026-11-29
 ### Added
 - Home shelves: settings lists every shelf with a switch. Promo cards ("New release from…", promoted) start hidden.

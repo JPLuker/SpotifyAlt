@@ -154,3 +154,76 @@ jobs:
           name: emulator-output
           path: emulator-output/
           if-no-files-found: warn
+
+  publish:
+    # Every main build that passed the emulator test becomes a test release the app can update
+    # to. Untested by a person, so it's labeled that way everywhere (RELEASES.md Part 2).
+    needs: [build, emulator]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: spotifyalt-android
+          path: in
+      - name: Prepare release files
+        id: prep
+        run: |
+          set -euo pipefail
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          code=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          tag="android-v$v-untested-android"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          src="in/SpotifyAlt-$v-Android-arm64.apk"
+          if [[ ! -s "$src" ]]; then
+            echo "::notice::No signed APK in this build; nothing to publish."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::$tag already exists; bump the version to publish a new one."
+            echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          mkdir -p out
+          apk="SpotifyAlt-$v-Android-arm64-UNTESTED.apk"
+          cp "$src" "out/$apk"
+          sha=$(sha256sum "out/$apk" | cut -d' ' -f1)
+          printf '{"versionName":"%s","versionCode":%s,"apk":"%s","sha256":"%s"}\n' "$v" "$code" "$apk" "$sha" > out/update.json
+          (cd out && sha256sum "$apk" update.json > SHA256SUMS.txt)
+          {
+            echo "> ⚠️ **UNTESTED BUILD.** These Android builds were produced automatically and have not been run by a person. They may not install, launch, or work correctly. For tested builds, use [the releases page]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases)."
+            echo
+            git log -1 --format='%s%n%n%b' | sed '/^Co-Authored-By:/d;/^Claude-Session:/d'
+            echo
+            echo "## Downloads"
+            echo "**Android:** [APK]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/$apk) · arm64, signed with the SpotifyAlt release key"
+            echo
+            echo "Checksums: [SHA256SUMS.txt]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/SHA256SUMS.txt)"
+          } > notes.md
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Publish test release
+        if: steps.prep.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.prep.outputs.tag }}"
+          gh release create "$tag" out/* --target "$GITHUB_SHA" \
+            --title "UNTESTED — Android builds for v${{ steps.prep.outputs.version }}" \
+            --notes-file notes.md --prerelease --latest=false
+      - name: Check the published release
+        if: steps.prep.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.prep.outputs.tag }}"
+          mkdir -p check && cd check
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY"
+          sha256sum -c SHA256SUMS.txt
+          [[ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)" == "true" ]]

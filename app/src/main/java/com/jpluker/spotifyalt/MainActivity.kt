@@ -15,6 +15,9 @@ import org.mozilla.geckoview.GeckoView
 class MainActivity : AppCompatActivity() {
     companion object {
         const val ACTION_SETTINGS = "com.jpluker.spotifyalt.SETTINGS"
+
+        /** The open activity, for the updater's install step (needs an activity to ask permission). */
+        @Volatile var current: java.lang.ref.WeakReference<MainActivity>? = null
     }
 
     private lateinit var view: GeckoView
@@ -59,6 +62,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        current = java.lang.ref.WeakReference(this)
+        Updater.checkIfDue(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
@@ -67,11 +76,13 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_SETTINGS -> PlayerSession.command("open-settings")
+            Updater.ACTION_INSTALL -> Updater.handle(this, org.json.JSONObject().put("action", "install"), this)
             Intent.ACTION_VIEW -> UrlPolicy.playerUrlFrom(intent.dataString)?.let(PlayerSession::loadUri)
         }
     }
 
     override fun onDestroy() {
+        if (current?.get() === this) current = null
         PlayerSession.onSessionReplaced = null
         view.releaseSession()
         super.onDestroy()

@@ -20,6 +20,7 @@ Read [JPLuker/InternalDesignGuidelines](https://github.com/JPLuker/InternalDesig
 | `app/src/main/java/.../UrlPolicy.kt` | What loads in the app, what goes to the browser, what's blocked |
 | `app/src/main/java/.../PlayerState.kt` | Now-playing state; parses the extension's messages |
 | `app/src/main/heartline-android/` | Android-only extension files: main-world flag, isolated bridge, manifest overlay |
+| `app/src/main/java/.../Updater.kt`, `UpdateFeed.kt` | In-app updates from GitHub Releases: daily check, hash + package + version + signer checks, Android's installer |
 | `app/scripts/setup-signing.sh` | Joseph's one-line release key setup (SECURITY-BASELINE 2.1) |
 | `app/src/test/` | JUnit tests; `desktop/test/android-bridge.test.js` covers the bridge script |
 
@@ -64,6 +65,7 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **Windows Widevine is not VMP-signed.** castLabs' EVS signing needs an account; until then Windows playback is unconfirmed.
 - **Android is arm64 only** to keep GeckoView's size down (Joseph's phone is a Pixel).
 - **Android release builds aren't minified** yet; GeckoView's R8 rules need checking first.
+- **Android updates follow test builds by default.** Every main build that passes the emulator test is published as `android-v<v>-untested-android` (pre-release, never Latest) and the app offers it. DATA-AND-UPDATES 3.2 says stable users never get untested builds; there is no tested Android release yet and Joseph is the tester. When one exists, flip the default of "Include test builds" to off. Updater: `UpdateFeed.kt` (parsing, tested), `Updater.kt` (network, verify, install).
 - **Android signing:** Joseph's release key is in the repo's secrets (set up 2026-11-29 with `app/scripts/setup-signing.sh`). CI's `SpotifyAlt-<v>-Android-arm64.apk` is signed with it and installs over the last one; the `-debug.apk` beside it uses CI's throwaway key. The `qa` build type (release settings, debug key) exists only for the emulator test.
 
 ## Waiting on Joseph

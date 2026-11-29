@@ -243,6 +243,27 @@
   }
 }
 
+.hl-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.hl-btn-primary {
+  border-color: var(--hl-accent);
+  background: var(--hl-accent);
+  color: var(--hl-on-accent);
+}
+
+.hl-btn-primary:hover {
+  background: #d9d9d5;
+}
+
+.hl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .hl-panel-sub {
   margin: 8px 0 4px;
   font: 600 13px/18px var(--hl-font);
@@ -590,6 +611,11 @@ html.hl-phone [data-hl-np='extra'] {
   display: none !important;
 }
 
+/* Website leftovers: the site footer (company, social and legal links). */
+[data-hl-bloat] {
+  display: none !important;
+}
+
 /* Phone sweep ----------------------------------------------------------------- */
 
 /* A compact top bar: 40 px round buttons (still above the 24 px floor), less padding. */
@@ -609,6 +635,36 @@ html.hl-phone #hl-library-button {
 html.hl-phone #global-nav-bar :is(button, a) svg {
   width: 20px !important;
   height: 20px !important;
+}
+
+/* No overlay scrollbars on a touch screen; you scroll with your finger. */
+html.hl-phone .os-scrollbar {
+  display: none !important;
+}
+
+/* The Spotify logo in the nav is a second Home button. */
+html.hl-phone #global-nav-bar a:has(> svg[class*='logo']),
+html.hl-phone #global-nav-bar a:has(svg[class*='logo']):not(:has(button)) {
+  display: none !important;
+}
+
+/* Player bar on a phone: nothing may be wider than the screen. */
+html.hl-phone [data-hl-slot='bar'] *,
+html.hl-phone [data-hl-np-row] * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
+
+html.hl-phone [data-hl-np='controls'] {
+  overflow: hidden !important;
+  padding-inline: 8px !important;
+}
+
+html.hl-phone [data-hl-np='controls'] > *,
+html.hl-phone [data-hl-np='controls'] > * > * {
+  width: 100% !important;
+  justify-content: space-between !important;
 }
 
 /* Friend Activity opens a side panel that has no room on a phone. */

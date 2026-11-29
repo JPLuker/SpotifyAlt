@@ -19,6 +19,7 @@ Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" ru
 
 - **Phone layout:** Spotify's desktop player is laid out at your screen's width: nav on top, the page, the player at the bottom. The Library button next to Home opens your library full screen.
 - **Home shelves:** each shelf on Home has its own switch in settings. Promo cards like "New release from…" start off.
+- **Updates:** SpotifyAlt checks for a new version once a day and tells you in a notification. Tap **Update**, then confirm in Android's installer. Music stops while it installs. Heartline settings has **Check now**, and switches for the daily check and for test builds.
 - **Settings:** long-press the app icon and choose **Heartline settings**. You can turn the restyle, the hearts and the phone layout on or off there, and add your own CSS. **Copy diagnostic info** copies what's needed to fix a problem (no passwords or tokens).
 - **Back** goes back a page. At the start page it sends the app to the background so music keeps playing.
 - Spotify web links open in SpotifyAlt when you pick it from the "Open with" list.
@@ -28,6 +29,7 @@ Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" ru
 | Host | When | What it sends |
 |---|---|---|
 | `*.spotify.com`, `*.scdn.co`, `*.spotifycdn.com` | While you use it | The same requests Spotify's web player makes. Heartline adds Liked Songs lookups and saves to `api-partner.spotify.com`, and, only when the page doesn't say which song is playing, one "currently playing" request to `api.spotify.com` per song, using the sign-in token Spotify's own page already sends. The media card loads album art from Spotify's image server. |
+| `api.github.com`, `github.com`, GitHub's download hosts | Once a day, and when you tap **Check now** or **Update** | Asks for SpotifyAlt's release list and downloads an update you chose. Nothing about you. |
 | Google's Widevine services | When playback starts | Android's DRM system fetches licenses for Spotify's protected audio, the same as any browser. |
 
 On Android, Firefox's tracker blocking is on, with analytics added, so Spotify's page can't send your listening to Google Analytics. Ads aren't blocked.
