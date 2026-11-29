@@ -22,4 +22,5 @@ shot() { # name, extra hash
 shot home ''
 shot sheet '#sheet'
 shot library '#library'
+shot queue '#queue'
 echo "$out"

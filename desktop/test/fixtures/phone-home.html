@@ -119,6 +119,17 @@
   if (typeof location !== 'undefined' && /[?&]android\b/.test(location.search)) {
     const sheet = location.hash === '#sheet';
     const lib = location.hash === '#library';
+    const queue = location.hash === '#queue';
+    if (queue) {
+      // Spotify's right panel and its Queue button, for the preview.
+      document.getElementById('Desktop_LeftSidebar_Id').insertAdjacentHTML('beforebegin', '<div class="right-col"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view" style="padding:16px"><p>Now playing view</p></aside></div>');
+      document.querySelector('.np-right').insertAdjacentHTML('afterbegin', '<button data-testid="control-button-queue" aria-label="Queue">q</button>');
+      document.querySelector('[data-testid="control-button-queue"]').addEventListener('click', () => {
+        const p = document.getElementById('Desktop_PanelContainer_Id');
+        p.setAttribute('aria-label', 'Queue');
+        p.innerHTML = '<h2 style="margin:0 0 12px">Now playing</h2><p>Ugly · Bubba Sparxxx</p><h2 style="margin:24px 0 12px">Next from: Daily Mix 3</h2>' + ['Smells Like Teen Spirit · Nirvana', 'Hate Me · Blue October', 'Calling You · Blue October', 'Lithium · Nirvana'].map((t) => `<p>${t}</p>`).join('');
+      });
+    }
     const src = new URL('../../../extension/heartline.js', location.href).href;
     history.replaceState(null, '', '/'); // Home
 
@@ -158,6 +169,10 @@
     s.onload = () => {
       window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 } }) });
       if (lib) setTimeout(() => document.querySelector('#hl-top [data-top="library"]').click(), 500);
+      if (queue) setTimeout(() => {
+        document.querySelector('.hl-mini-open').click();
+        setTimeout(() => document.querySelector('#hl-sheet [aria-label="Queue"]').click(), 200);
+      }, 300);
       if (sheet) setTimeout(() => document.querySelector('.hl-mini-open') && document.querySelector('.hl-mini-open').click(), 300);
       return window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: '{}' });
     };

@@ -1312,8 +1312,8 @@ html.hl-phone.hl-side-open [data-hl-side-active] > * > * {
 html.hl-phone.hl-side-open [data-hl-side-active] {
   display: block !important;
   position: fixed !important;
-  z-index: 55;
-  top: calc(var(--hl-nav-h, 56px) + 48px) !important;
+  z-index: 65; /* over the player, which stays open underneath */
+  top: 48px !important;
   bottom: 0 !important;
   left: 0 !important;
   right: 0 !important;
@@ -1327,11 +1327,12 @@ html.hl-phone.hl-side-open [data-hl-side-active] {
 
 html.hl-side-open #hl-side-bar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  gap: 4px;
   align-items: center;
   position: fixed;
-  z-index: 56;
-  top: var(--hl-nav-h, 56px);
+  z-index: 66;
+  top: 0;
   left: 0;
   right: 0;
   height: 48px;
@@ -1500,4 +1501,9 @@ html.hl-booting body::after {
   to {
     background-size: 44px;
   }
+}
+
+.hl-side-title {
+  font: 600 16px/24px var(--hl-font);
+  color: var(--hl-text);
 }

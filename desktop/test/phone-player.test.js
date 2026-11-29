@@ -384,8 +384,8 @@ test('Queue shows the panel that changed after the press, and Close hides it', a
   assert.ok(!btn.hidden);
   btn.click();
   assert.equal(queued, 1);
-  assert.ok(d.getElementById('hl-sheet').hidden, 'sheet steps aside');
-  await tick(600);
+  await tick(2400); // no #Desktop_PanelContainer_Id here: Heartline waits for it, then falls back
+  assert.ok(!d.getElementById('hl-sheet').hidden, 'the player stays open underneath');
   assert.ok(d.documentElement.classList.contains('hl-side-open'));
   assert.ok(d.querySelector('.right-panel').hasAttribute('data-hl-side-active'), 'the panel that changed, not the one with the most text');
   assert.ok(!d.querySelector('.old-panel').hasAttribute('data-hl-side-active'));
@@ -484,7 +484,7 @@ test('devices: the popover Spotify opens is found and shown as a sheet', async (
   });
   d.querySelector('.hl-mini-open').click();
   d.querySelector('#hl-sheet [aria-label="Devices"]').click();
-  await tick(600);
+  await tick(2400); // waits for Spotify's panel first, then looks for a popover
   assert.ok(d.documentElement.classList.contains('hl-popover-open'));
   assert.ok(d.querySelector('.pop').hasAttribute('data-hl-popover'), 'the new popover, not the layer');
   assert.ok(!d.querySelector('.existing').hasAttribute('data-hl-popover'));
@@ -505,6 +505,11 @@ test('Queue: Spotify\'s right panel (#Desktop_PanelContainer_Id) shows full scre
   d.querySelector('#hl-sheet [aria-label="Queue"]').click();
   await tick(600);
   assert.ok(d.querySelector('.right-col').hasAttribute('data-hl-side-active'), 'the shell box holding the panel');
+  assert.ok(!d.getElementById('hl-sheet').hidden, 'inside the player: it stays open underneath');
+  assert.equal(d.querySelector('#hl-side-bar .hl-side-title').textContent, 'Queue');
+  d.querySelector('#hl-sheet [aria-label="Queue"]').click(); // already on the queue: show, don't toggle it shut
+  await tick(50);
+  assert.ok(d.documentElement.classList.contains('hl-side-open'));
   assert.ok(d.querySelector('.inner').hasAttribute('data-hl-panel-path'));
   assert.ok(d.getElementById('Desktop_PanelContainer_Id').hasAttribute('data-hl-panel-path'));
   d.documentElement.className = 'encore-dark-theme'; // what Spotify does at times
@@ -527,6 +532,9 @@ test('shuffle and repeat state come from the player (the live shuffle button is 
   let pressed = 0;
   d.querySelector('button[aria-label="Shuffle"]').addEventListener('click', () => pressed++);
   shuffle.click();
+  assert.equal(shuffle.getAttribute('aria-label'), 'Shuffle off', 'the new state shows at once');
+  repeat.click();
+  assert.equal(repeat.getAttribute('aria-label'), 'Repeat one', 'all -> one at once');
   await tick(1000);
   assert.equal(pressed, 1);
   assert.match(w.__heartline.diagnosticText(), /control: shuffle: pressed/);

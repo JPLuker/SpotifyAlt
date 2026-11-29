@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.12';
+  const VERSION = '0.3.13';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1742,8 +1742,8 @@
       playing: /pause/i.test(label) || (!label && ms && ms.playbackState === 'playing'),
       pos,
       dur,
-      shuffle: sh ? shuffleState(sh) : null,
-      repeat: rp ? repeatState(rp) : null,
+      shuffle: sh ? withExpected('shuffle', shuffleState(sh)) : null,
+      repeat: rp ? withExpected('repeat', repeatState(rp)) : null,
       prevDisabled: !!(document.querySelector(SEL.previous) || {}).disabled,
       nextDisabled: !!(document.querySelector(SEL.next) || {}).disabled,
     };
@@ -1809,11 +1809,36 @@
     }
   }
 
+  // Shuffle / repeat show the new state at once; Spotify's player confirms about a second
+  // later (Joseph: "a weird delay"). If it doesn't within 3 s, the real state shows again.
+  const expected = {}; // what -> { on, one, until }
+  const REPEAT_NEXT = { off: 'all', all: 'one', one: 'off' };
+
+  function withExpected(what, state) {
+    const e = expected[what];
+    if (!e || !state) return state;
+    if (Date.now() > e.until || (state.on === e.on && !!state.one === !!e.one)) {
+      delete expected[what];
+      return state;
+    }
+    const label = what === 'shuffle' ? (e.on ? 'Shuffle on' : 'Shuffle off') : e.one ? 'Repeat one' : e.on ? 'Repeat all' : 'Repeat off';
+    return { ...state, on: e.on, one: e.one, label };
+  }
+
   /** Shuffle / repeat: press Spotify's button and log what changed (label, player state). */
   function pressToggle(selector, what) {
+    const now = readPlayer()[what];
+    if (now) {
+      if (what === 'shuffle') expected.shuffle = { on: !now.on, one: false, until: Date.now() + 3000 };
+      else {
+        const next = REPEAT_NEXT[now.one ? 'one' : now.on ? 'all' : 'off'];
+        expected.repeat = { on: next !== 'off', one: next === 'one', until: Date.now() + 3000 };
+      }
+    }
     const btn = document.querySelector(selector);
     const before = `${btn ? btn.getAttribute('aria-label') : 'none'} ${JSON.stringify(playerOptions || {})}`;
     const pressed = clickControl(selector);
+    renderPlayer(); // show the new state now
     setTimeout(() => {
       const b = document.querySelector(selector);
       note('control', `${what}: ${pressed ? 'pressed' : 'no button'}; before ${before.slice(0, 160)}; after ${b ? b.getAttribute('aria-label') : 'none'} ${JSON.stringify(playerOptions || {}).slice(0, 160)}`);
@@ -2390,7 +2415,9 @@
     library.setAttribute('aria-label', 'Your Library');
     const sideBar = document.createElement('div');
     sideBar.id = 'hl-side-bar';
-    sideBar.append(makeButton('', 'Close', 'close', closePanels));
+    const sideTitle = document.createElement('span');
+    sideTitle.className = 'hl-side-title';
+    sideBar.append(makeButton('', 'Back to player', 'down', closePanels), sideTitle);
     return { top, home, library, sideBar };
   }
 
@@ -2469,9 +2496,23 @@
   // the boxes around it are forced to the screen's size too (they're laid out for a column).
   const PANEL_ID = 'Desktop_PanelContainer_Id';
 
+  const PANEL_LABEL = { queue: /queue/i, devices: /connect|device/i };
+  const PANEL_TITLE = { queue: 'Queue', devices: 'Devices' };
+
+  function panelShowing(what) {
+    const el = document.getElementById(PANEL_ID);
+    return !!el && !!PANEL_LABEL[what] && PANEL_LABEL[what].test(el.getAttribute('aria-label') || '') && !!(el.textContent || '').trim();
+  }
+
+  // Shown inside the player: the player stays open underneath, the panel covers it under a
+  // header with its name and a way back (Joseph: "pops up but not in the player").
   function showSpotifyPanel(what) {
     const panelEl = document.getElementById(PANEL_ID);
     if (!panelEl || !(panelEl.textContent || '').trim()) return false;
+    if (screens) {
+      const title = screens.sideBar.querySelector('.hl-side-title');
+      if (title) title.textContent = PANEL_TITLE[what] || '';
+    }
     const shell = document.querySelector('[data-hl-shell]');
     let host = panelEl;
     while (host.parentElement && host.parentElement !== shell && host.parentElement !== document.body) host = host.parentElement;
@@ -2490,6 +2531,11 @@
   }
 
   function openSpotifyPanel(selector, what, retried = false) {
+    // Spotify's buttons toggle its panel: if it's already on this, pressing would close it.
+    if (PANEL_LABEL[what] && panelShowing(what)) {
+      showSpotifyPanel(what);
+      return;
+    }
     const before = new Map(panelCandidates().map((el) => [el, sizeOf(el)]));
     const known = new WeakSet();
     for (const el of panelCandidates()) {
@@ -2501,9 +2547,21 @@
       note('panel', `${what}: no button`);
       return;
     }
-    setSheetOpen(false);
-    setTimeout(() => {
-      if (showSpotifyPanel(what)) return;
+    // Wait (up to 1.8 s) until the panel really shows this, not the Now Playing view it had.
+    const started = Date.now();
+    const wait = () => {
+      if (PANEL_LABEL[what] && panelShowing(what)) {
+        showSpotifyPanel(what);
+        return;
+      }
+      if (PANEL_LABEL[what] && Date.now() - started < 1800) {
+        setTimeout(wait, 150);
+        return;
+      }
+      fallback();
+    };
+    setTimeout(wait, 150);
+    const fallback = () => {
       if (location.pathname !== path) {
         note('panel', `${what}: page ${location.pathname} from ${path}`); // opened as a page; the page shows it
         return;
@@ -2545,7 +2603,7 @@
           ` shown ${r ? `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}` : 'none'}` +
           ` outline ${outlineOf(shown || best, 24, 4)}`);
       }, 300);
-    }, 450);
+    };
   }
 
   /** The Back button (from the app): close what's open, else back a page; at Home, say so. */

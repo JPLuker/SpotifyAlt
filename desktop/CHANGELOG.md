@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.13] — 2026-11-29
+### Changed
+- Shared page script update for Android: queue and devices inside the player, shuffle and repeat show at once (no desktop change).
+
 ## [0.3.12] — 2026-11-29
 ### Changed
 - Shared page script update for Android: queue and devices panel, shuffle and repeat state, loading screen (no desktop change).
