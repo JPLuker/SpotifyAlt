@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.17] — 2026-11-29
+### Changed
+- Shared page script update for Android: closing Spotify's queue or devices panel returns to the player (no desktop change).
+
 ## [0.3.16] — 2026-11-29
 ### Changed
 - Shared page script update for Android: queue and devices visible, artist and album links in the player, the song's own cover, logo loading screen (no desktop change).

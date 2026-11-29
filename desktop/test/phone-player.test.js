@@ -614,3 +614,26 @@ test('the loading screen waits for your Home and the player, then goes', async (
   assert.ok(d.getElementById('hl-boot'), 'the loading screen element exists');
   assert.ok(!d.documentElement.classList.contains('hl-booting'), 'and it has been dismissed');
 });
+
+test('when Spotify\'s own close turns the panel back to Now Playing view, Heartline returns to its player', async () => {
+  const html = HOME
+    .replace('<div class="np-right">volume</div>', '<div class="np-right"><button aria-label="Connect to a device">D</button>volume</div>')
+    .replace('<div id="Desktop_LeftSidebar_Id">', '<div class="right-col"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view"><p>Now playing view</p></aside></div><div id="Desktop_LeftSidebar_Id">');
+  const { d } = setup({ html });
+  await tick();
+  const panel = d.getElementById('Desktop_PanelContainer_Id');
+  d.querySelector('button[aria-label="Connect to a device"]').addEventListener('click', () => {
+    panel.setAttribute('aria-label', 'Connect to a device');
+    panel.innerHTML = '<h2>Connect to a device</h2><p>This phone</p><button class="spotify-close">x</button>';
+  });
+  d.querySelector('.hl-mini-open').click();
+  d.querySelector('#hl-sheet [aria-label="Devices"]').click();
+  await tick(400);
+  assert.ok(d.documentElement.classList.contains('hl-side-open'));
+  // Spotify's own close: the panel goes back to the Now Playing view.
+  panel.setAttribute('aria-label', 'Now playing view');
+  panel.innerHTML = '<p>Now playing view</p><p>Lyrics preview</p>';
+  await tick(1400);
+  assert.ok(!d.documentElement.classList.contains('hl-side-open'), 'panel closed');
+  assert.ok(!d.getElementById('hl-sheet').hidden, 'Heartline\'s player shows again');
+});

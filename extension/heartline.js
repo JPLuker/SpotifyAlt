@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.16';
+  const VERSION = '0.3.17';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -852,6 +852,7 @@
   function scan() {
     ensureRootClasses();
     checkBoot();
+    if (ANDROID) watchSidePanel();
     if (PHONE()) layoutPhone();
     applyShelves();
     markBloat();
@@ -2541,6 +2542,7 @@
 
   function closePanels() {
     const root = document.documentElement;
+    sideWhat = null;
     if (hasFlag('hl-popover-open')) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     }
@@ -2582,9 +2584,24 @@
 
   // Shown inside the player: the player stays open underneath, the panel covers it under a
   // header with its name and a way back (Joseph: "pops up but not in the player").
+  // What the panel was opened for, and when: when Spotify's own close button turns it back into
+  // the Now Playing view, Heartline goes back to its player (Joseph: after "close" it showed a
+  // lyrics screen instead of the player).
+  let sideWhat = null;
+  let sideAt = 0;
+
+  function watchSidePanel() {
+    if (!sideWhat || !hasFlag('hl-side-open') || Date.now() - sideAt < 800) return;
+    if (!panelShowing(sideWhat)) {
+      note('panel', `${sideWhat}: Spotify closed it ("${((document.getElementById(PANEL_ID) || {}).getAttribute ? document.getElementById(PANEL_ID).getAttribute('aria-label') : 'gone') || ''}"); back to the player`);
+      closePanels();
+    }
+  }
+
   function showSpotifyPanel(what) {
     const panelEl = document.getElementById(PANEL_ID);
     if (!panelEl || !(panelEl.textContent || '').trim()) return false;
+
     if (screens) {
       const title = screens.sideBar.querySelector('.hl-side-title');
       if (title) title.textContent = PANEL_TITLE[what] || '';
@@ -2595,6 +2612,8 @@
     const path = [];
     for (let el = panelEl.parentElement; el && el !== host; el = el.parentElement) path.push([el, '']);
     closePanels();
+    sideWhat = PANEL_LABEL[what] ? what : null; // after closePanels(), which clears it
+    sideAt = Date.now();
     markOnly('data-hl-side-active', [[host, '']]);
     markOnly('data-hl-panel-path', [...path, [panelEl, '']]);
     flag('hl-side-open', true);
@@ -2906,6 +2925,7 @@
     if (ANDROID) setInterval(() => {
       if (hasFlag('hl-mini-on')) renderPlayer();
       checkBoot();
+      watchSidePanel();
     }, 500);
   }
 
