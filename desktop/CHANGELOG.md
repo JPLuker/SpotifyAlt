@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.7] — 2026-11-29
+### Changed
+- Version kept in step with Android 0.4.7 (no desktop change).
+
 ## [0.3.6] — 2026-11-29
 ### Changed
 - Shared page script: phone margins settle faster (no desktop change).

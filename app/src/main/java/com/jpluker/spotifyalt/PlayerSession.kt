@@ -82,13 +82,13 @@ object PlayerSession {
                     extensionStatus = "missing"
                     Log.e(TAG, "Heartline extension did not install (no extension returned)")
                 }
-                s.loadUri(START_URL)
+                loadFirstPage(s)
             },
             { err ->
                 // The player still works without hearts; say so in the log rather than failing.
                 extensionStatus = "failed: ${err?.message}"
                 Log.e(TAG, "Heartline extension failed to install", err)
-                s.loadUri(START_URL)
+                loadFirstPage(s)
             },
         )
         return s
@@ -120,8 +120,20 @@ object PlayerSession {
         return GeckoRuntime.create(context, settings).also { runtime = it }
     }
 
+    // A link opened before the extension is ready (a cold start from another app's Spotify
+    // link) waits here; loading it straight away would be replaced by the start page.
+    @Volatile private var pageReady = false
+    @Volatile private var pendingUrl: String? = null
+
+    private fun loadFirstPage(s: GeckoSession) {
+        pageReady = true
+        s.loadUri(pendingUrl ?: START_URL)
+        pendingUrl = null
+    }
+
     fun loadUri(url: String) {
-        if (UrlPolicy.isPlayer(url)) session?.loadUri(url)
+        if (!UrlPolicy.isPlayer(url)) return
+        if (pageReady) session?.loadUri(url) else pendingUrl = url
     }
 
     fun goBack() {
@@ -205,6 +217,7 @@ object PlayerSession {
     private fun replaceSession() {
         runCatching { session?.close() }.onFailure { Log.w(TAG, "Closing the dead session failed", it) }
         session = null
+        pageReady = false
         port = null
         media = null
         update { it.copy(playing = false) }
