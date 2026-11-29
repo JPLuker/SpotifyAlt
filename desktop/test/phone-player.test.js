@@ -33,7 +33,7 @@ function response(status, json, headers = {}) {
   return res;
 }
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null, connectOptions = null } = {}) {
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null, connectOptions = null, connectMeta = null } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -50,7 +50,7 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
     }
     calls.push({ url: href, body, method: init.method });
     if (scripts[href]) return response(200, scripts[href]);
-    if ((connectTrack || connectOptions) && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack || A }, options: connectOptions || {} } });
+    if ((connectTrack || connectOptions || connectMeta) && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack || A, metadata: connectMeta || {} }, options: connectOptions || {} } });
     if (fail && !href.includes('currently-playing')) return response(500, {});
     if (href.startsWith('https://api.spotify.com/')) {
       const api = webApi(href);
@@ -588,4 +588,29 @@ test('in the Android app, play / next go through the app\'s media controls, and 
   assert.deepEqual(sent, ['toggle', 'next']);
   assert.equal(spotifyClicks, 0, 'not Spotify\'s hidden button');
   assert.match(w.__heartline.diagnosticText(), /control: toggle: app; playing/);
+});
+
+test('player: the song opens its album, the artist opens the artist; the cover is the song\'s own', async () => {
+  const meta = { album_uri: 'spotify:album:ENEMA', artist_uri: 'spotify:artist:BLINK', image_large_url: 'spotify:image:ab67616d0000b2736da502e35a7a3e48de2b0f74' };
+  const { w, d } = setup({ connectMeta: meta });
+  await signIn(w);
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  assert.equal(d.querySelector('#hl-sheet .hl-sheet-art').getAttribute('src'), 'https://i.scdn.co/image/ab67616d0000b2736da502e35a7a3e48de2b0f74');
+  d.querySelector('.hl-mini-open').click();
+  d.querySelector('#hl-sheet .hl-artist.hl-link').click();
+  assert.equal(w.location.pathname, '/artist/BLINK');
+  d.querySelector('.hl-mini-open').click();
+  d.querySelector('#hl-sheet .hl-title.hl-link').click();
+  assert.equal(w.location.pathname, '/album/ENEMA');
+});
+
+test('the loading screen waits for your Home and the player, then goes', async () => {
+  const { w, d } = setup({ html: HOME_WITH_RECENTS });
+  assert.ok(d.documentElement.classList.contains('hl-booting'));
+  await signIn(w);
+  await pageLoadsLibrary(w);
+  await tick(700);
+  assert.ok(d.getElementById('hl-boot'), 'the loading screen element exists');
+  assert.ok(!d.documentElement.classList.contains('hl-booting'), 'and it has been dismissed');
 });

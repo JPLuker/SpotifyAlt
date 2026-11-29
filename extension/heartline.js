@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.15';
+  const VERSION = '0.3.16';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -397,6 +397,7 @@
   function trackFromCluster(json) {
     const ps = json && (json.player_state || (json.cluster && json.cluster.player_state));
     if (ps && ps.options && typeof ps.options === 'object') playerOptions = ps.options;
+    if (ps && ps.track && typeof ps.track === 'object' && isTrackUri(ps.track.uri)) playerTrack = ps.track;
     const uri = json && (json.player_state || (json.cluster && json.cluster.player_state) || {}).track;
     const value = uri && uri.uri;
     if (isTrackUri(value) && value !== dealerTrackUri) {
@@ -479,6 +480,9 @@
   let dealerTrackUri = null;
   // Shuffle and repeat as the player reports them (the live shuffle button is just "Shuffle").
   let playerOptions = null;
+  // The current track as the player describes it: metadata has album_uri, artist_uri and the
+  // cover (image_large_url = spotify:image:<id>), the song's own, not the playlist's.
+  let playerTrack = null;
   if (typeof window.WebSocket === 'function') {
     const PageWebSocket = window.WebSocket;
     const HeartlineWebSocket = function WebSocket(...args) {
@@ -504,6 +508,8 @@
     for (const p of payloads) {
       const opts = p?.cluster?.player_state?.options;
       if (opts && typeof opts === 'object') playerOptions = opts;
+      const tr = p?.cluster?.player_state?.track;
+      if (tr && typeof tr === 'object' && isTrackUri(tr.uri)) playerTrack = tr;
       const uri = p?.cluster?.player_state?.track?.uri;
       if (typeof uri === 'string') {
         const next = isTrackUri(uri) ? uri : null;
@@ -1713,8 +1719,15 @@
     const meta = ms && ms.metadata;
     let title = meta && meta.title ? String(meta.title) : '';
     let artist = meta && meta.artist ? String(meta.artist) : '';
-    let art = '';
-    if (meta && Array.isArray(meta.artwork) && meta.artwork.length) art = String(meta.artwork[meta.artwork.length - 1].src || '');
+    // The song's own cover: the player's metadata first, then the bar's cover image, then the
+    // media session (a playlist's mosaic showed for blink-182 on Joseph's phone).
+    const md = nowMeta();
+    let art = imageUrl(md.image_xlarge_url || md.image_large_url || md.image_url);
+    if (!art) {
+      const cover = document.querySelector('[data-testid="cover-art-container"] img, [data-testid="now-playing-widget"] img, [data-testid="now-playing-widget-v2"] img');
+      if (cover) art = cover.currentSrc || cover.src || '';
+    }
+    if (!art && meta && Array.isArray(meta.artwork) && meta.artwork.length) art = String(meta.artwork[meta.artwork.length - 1].src || '');
     if (bar) {
       const area = nowPlayingTrackArea() || bar;
       if (!title) {
@@ -1800,7 +1813,36 @@
     return true;
   }
 
+  /** The player's metadata for what's playing now, or {}. */
+  function nowMeta() {
+    const t = playerTrack;
+    return t && t.uri === currentTrackUri() && t.metadata && typeof t.metadata === 'object' ? t.metadata : {};
+  }
+
+  function imageUrl(spotifyImage) {
+    const m = /^spotify:image:([0-9a-f]{20,64})$/.exec(String(spotifyImage || ''));
+    return m ? `https://i.scdn.co/image/${m[1]}` : '';
+  }
+
+  function openArtistPage() {
+    const path = uriToPath(nowMeta().artist_uri);
+    const link = [...((nowPlayingTrackArea() || playerBar() || document.createElement('div')).querySelectorAll('a[href^="/artist/"]'))][0];
+    if (!path && !link) {
+      openTrackPage();
+      return;
+    }
+    setSheetOpen(false);
+    if (path) navigate(path);
+    else link.click();
+  }
+
   function openTrackPage() {
+    const album = uriToPath(nowMeta().album_uri);
+    if (album) {
+      setSheetOpen(false);
+      navigate(album);
+      return;
+    }
     const link = document.querySelector(SEL.nowPlayingLink) ||
       [...((nowPlayingTrackArea() || playerBar() || document.createElement('div')).querySelectorAll('a[href]'))].find((a) => /\/(track|album|episode)\//.test(a.getAttribute('href')));
     if (link) {
@@ -1916,16 +1958,19 @@
     parts.sheetArt.alt = '';
     const info = document.createElement('div');
     info.className = 'hl-sheet-info';
-    const infoText = document.createElement('button');
-    infoText.type = 'button';
+    // The song's name opens its album; the artist opens the artist (Joseph: tapping the artist
+    // "took me to the release and not the artist page").
+    const infoText = document.createElement('div');
     infoText.className = 'hl-sheet-text';
-    infoText.setAttribute('aria-label', 'Go to album');
-    parts.sheetTitle = document.createElement('span');
-    parts.sheetTitle.className = 'hl-title';
-    parts.sheetArtist = document.createElement('span');
-    parts.sheetArtist.className = 'hl-artist';
+    parts.sheetTitle = document.createElement('button');
+    parts.sheetTitle.type = 'button';
+    parts.sheetTitle.className = 'hl-title hl-link';
+    parts.sheetTitle.addEventListener('click', openTrackPage);
+    parts.sheetArtist = document.createElement('button');
+    parts.sheetArtist.type = 'button';
+    parts.sheetArtist.className = 'hl-artist hl-link';
+    parts.sheetArtist.addEventListener('click', openArtistPage);
     infoText.append(parts.sheetTitle, parts.sheetArtist);
-    infoText.addEventListener('click', openTrackPage);
     parts.sheetHeart = makeButton('hl-pbtn-like', 'Save to Liked Songs', null, () => pressHeart(parts.sheetHeart));
     info.append(infoText, parts.sheetHeart);
     const seek = document.createElement('div');
@@ -2015,6 +2060,8 @@
     setText(p.miniArtist, st.artist);
     setText(p.sheetTitle, st.title || 'Nothing playing');
     setText(p.sheetArtist, st.artist);
+    setAttr(p.sheetTitle, 'aria-label', st.title ? `${st.title}: go to the album` : null);
+    setAttr(p.sheetArtist, 'aria-label', st.artist ? `${st.artist}: go to the artist` : null);
     setArt(p.miniArt, st.art);
     setArt(p.sheetArt, st.art);
     const fraction = st.dur ? Math.min(1, Math.max(0, (st.pos || 0) / st.dur)) : 0;
@@ -2823,7 +2870,14 @@
   }
 
   function start() {
-    if (ANDROID && settings.phoneLayout) flag('hl-booting', true);
+    if (ANDROID && settings.phoneLayout) {
+      flag('hl-booting', true);
+      // On <html>, not <body>: it's there from the very start, before Spotify draws anything.
+      const boot = document.createElement('div');
+      boot.id = 'hl-boot';
+      boot.setAttribute('aria-hidden', 'true');
+      document.documentElement.appendChild(boot);
+    }
     applySettings();
     if (ANDROID && !document.head) document.addEventListener('DOMContentLoaded', applyViewport, { once: true });
     // Spotify rewriting <html>'s class list drops Heartline's state classes: restore at once.
