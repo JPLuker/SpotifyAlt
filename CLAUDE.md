@@ -71,4 +71,4 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **Android signing:** Joseph's release key is in the repo's secrets (set up 2026-11-29 with `app/scripts/setup-signing.sh`). CI's `SpotifyAlt-<v>-Android-arm64.apk` is signed with it and installs over the last one; the `-debug.apk` beside it uses CI's throwaway key. The `qa` build type (release settings, debug key) exists only for the emulator test.
 
 ## Waiting on Joseph
-A phone test of 0.4.7 and **Copy diagnostic info** from the Heartline tab (the heart: issue #6), what "acts like a Linux computer" in settings means (issue #6), and the app and tray icons (human-made art, issue #3).
+A phone test of 0.4.8 and **Copy diagnostic info** from the Heartline tab (the heart: issue #6), what "acts like a Linux computer" in settings means (issue #6), and the app and tray icons (human-made art, issue #3).

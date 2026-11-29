@@ -132,6 +132,9 @@ nav = json.loads(line.split("Heartline nav: ", 1)[1])
 if not nav.get("ok"):
     print(f"::error::Tab navigation didn't move Spotify's page in place: {nav}")
     sys.exit(1)
+if nav.get("rows") and not nav.get("titlesShown"):
+    print(f"::error::Song rows on the search page show no titles: {nav}")
+    sys.exit(1)
 if nav.get("tooWide"):
     print(f"::warning::Wider than the screen on the search page: {nav['tooWide']}")
 print(f"Navigation in place: {nav.get('path')}, {nav.get('rows')} song rows")

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.8] — 2026-11-29
+### Changed
+- Shared page script: phone song lists keep the title column on every page (no desktop change).
+
 ## [0.3.7] — 2026-11-29
 ### Changed
 - Version kept in step with Android 0.4.7 (no desktop change).

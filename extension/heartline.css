@@ -1361,7 +1361,9 @@ html.hl-phone #main-view [data-testid='tracklist-row'] {
   padding-inline: 0 8px !important;
 }
 
-html.hl-phone #main-view [data-testid='tracklist-row'] > [aria-colindex]:not([aria-colindex='2']):not(:last-child) {
+/* Keep the cell with the song's link (title, artist) and the last one (heart, length). Column
+   numbers differ by page: search results have no number column. */
+html.hl-phone #main-view [data-testid='tracklist-row']:has(a[href*='/track/']) > [aria-colindex]:not(:has(a[href*='/track/'])):not(:last-child) {
   display: none !important;
 }
 

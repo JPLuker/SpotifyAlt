@@ -179,6 +179,8 @@ function navSelfTest() {
       sameDocument: window.__hlSelftestMarker === true,
       contentChanged: changed,
       rows: document.querySelectorAll('[data-testid="tracklist-row"]').length,
+      // Song titles must stay visible in phone-width song lists.
+      titlesShown: [...document.querySelectorAll('[data-testid="tracklist-row"] a[href*="/track/"]')].filter((a) => a.getBoundingClientRect().width > 0).length,
       tooWide: wide,
     });
   }, 6000);
