@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.10';
+  const VERSION = '0.3.11';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1597,7 +1597,8 @@
     heart: 'M12 20.4C6.6 16.7 2.6 13 2.6 8.9a4.7 4.7 0 0 1 4.7-4.7c1.9 0 3.6 1 4.7 2.7 1.1-1.7 2.8-2.7 4.7-2.7a4.7 4.7 0 0 1 4.7 4.7c0 4.1-4 7.8-9.4 11.5z',
   };
   const CTRL = {
-    shuffle: '[data-testid="control-button-shuffle"]',
+    // Live (2026-11-29): no test id, labelled "Enable/Disable Shuffle for <context>".
+    shuffle: '[data-testid="control-button-shuffle"], [data-testid="player-controls"] button[aria-label*="huffle"]',
     repeat: '[data-testid="control-button-repeat"]',
     position: '[data-testid="playback-position"]',
     duration: '[data-testid="playback-duration"]',
@@ -1664,6 +1665,23 @@
     return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
   }
 
+  // Spotify's labels say what the button does next: "Disable Shuffle" means shuffle is on.
+  // Repeat cycles "Enable repeat" (off) -> "Enable repeat one" (all) -> "Disable repeat" (one).
+  function shuffleState(btn) {
+    const label = btn.getAttribute('aria-label') || '';
+    const checked = btn.getAttribute('aria-checked');
+    const on = checked === 'true' || (checked === null && /^disable/i.test(label));
+    return { on, label: on ? 'Shuffle on' : 'Shuffle off', disabled: !!btn.disabled };
+  }
+
+  function repeatState(btn) {
+    const label = btn.getAttribute('aria-label') || '';
+    const checked = btn.getAttribute('aria-checked');
+    const one = checked === 'mixed' || /^disable repeat/i.test(label);
+    const all = !one && (checked === 'true' || /repeat one/i.test(label));
+    return { on: one || all, one, label: one ? 'Repeat one' : all ? 'Repeat all' : 'Repeat off', disabled: !!btn.disabled };
+  }
+
   /** What Spotify's own bar shows right now. */
   function readPlayer() {
     const bar = playerBar();
@@ -1701,8 +1719,8 @@
       playing: /pause/i.test(label) || (!label && ms && ms.playbackState === 'playing'),
       pos,
       dur,
-      shuffle: sh ? { on: sh.getAttribute('aria-checked') === 'true', label: sh.getAttribute('aria-label') || 'Shuffle', disabled: !!sh.disabled } : null,
-      repeat: rp ? { on: ['true', 'mixed'].includes(rp.getAttribute('aria-checked')), one: rp.getAttribute('aria-checked') === 'mixed' || /disable/i.test(rp.getAttribute('aria-label') || ''), label: rp.getAttribute('aria-label') || 'Repeat', disabled: !!rp.disabled } : null,
+      shuffle: sh ? shuffleState(sh) : null,
+      repeat: rp ? repeatState(rp) : null,
       prevDisabled: !!(document.querySelector(SEL.previous) || {}).disabled,
       nextDisabled: !!(document.querySelector(SEL.next) || {}).disabled,
     };
@@ -1869,9 +1887,9 @@
     const extras = document.createElement('div');
     extras.className = 'hl-sheet-extras';
     parts.devices = makeButton('hl-pbtn-small', 'Devices', 'devices', () => openSpotifyPanel(CTRL.devices, 'devices'));
-    parts.lyrics = makeButton('hl-pbtn-small', 'Lyrics', 'lyrics', () => openSpotifyPanel(CTRL.lyrics, 'lyrics'));
+
     parts.queue = makeButton('hl-pbtn-small', 'Queue', 'queue', () => openSpotifyPanel(CTRL.queue, 'queue'));
-    extras.append(parts.devices, parts.lyrics, parts.queue);
+    extras.append(parts.devices, parts.queue);
     sheet.append(head, parts.sheetArt, info, seek, ctrls, extras);
     sheet.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') setSheetOpen(false);
@@ -1939,7 +1957,7 @@
     p.next.disabled = st.nextDisabled;
     p.miniNext.disabled = st.nextDisabled;
     for (const [btn, t] of [[p.shuffle, st.shuffle], [p.repeat, st.repeat]]) {
-      btn.hidden = !t;
+      btn.classList.toggle('hl-pbtn-absent', !t); // keeps its slot, so play stays in the middle
       if (!t) continue;
       setAttr(btn, 'aria-pressed', t.on ? 'true' : 'false');
       setAttr(btn, 'aria-label', t.label);
@@ -1947,13 +1965,6 @@
       btn.classList.toggle('hl-pbtn-one', !!t.one);
     }
     p.devices.hidden = !document.querySelector(CTRL.devices);
-    const lyricsBtn = document.querySelector(CTRL.lyrics);
-    p.lyrics.hidden = !lyricsBtn;
-    if (lyricsBtn) {
-      // Disabled when the song has no lyrics ("Looks like we don't have the lyrics…").
-      p.lyrics.disabled = !!lyricsBtn.disabled;
-      setAttr(p.lyrics, 'aria-label', lyricsBtn.disabled ? (lyricsBtn.getAttribute('aria-label') || 'No lyrics').slice(0, 80) : 'Lyrics');
-    }
     p.queue.hidden = !document.querySelector(CTRL.queue);
     const heart = nowHeart();
     paintNowHeart(p.miniHeart, heart);
@@ -2431,7 +2442,7 @@
     setSheetOpen(false);
     setTimeout(() => {
       if (location.pathname !== path) {
-        note('panel', `${what}: page ${location.pathname}`); // opened as a page; the page shows it
+        note('panel', `${what}: page ${location.pathname} from ${path}`); // opened as a page; the page shows it
         return;
       }
       let best = null;
@@ -2464,7 +2475,13 @@
         if (pop) markOnly('data-hl-popover', [[pop, '']]);
         root.classList.add('hl-popover-open');
       }
-      note('panel', `${what}: ${best.getAttribute('data-hl-slot')}${best.id ? `#${best.id}` : ''} (+${gain})`);
+      setTimeout(() => {
+        const shown = document.querySelector('[data-hl-popover], [data-hl-side-active]');
+        const r = shown ? shown.getBoundingClientRect() : null;
+        note('panel', `${what}: ${best.getAttribute('data-hl-slot')}${best.id ? `#${best.id}` : ''} (+${gain}) path ${location.pathname}` +
+          ` shown ${r ? `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}` : 'none'}` +
+          ` outline ${outlineOf(shown || best, 24, 4)}`);
+      }, 300);
     }, 450);
   }
 

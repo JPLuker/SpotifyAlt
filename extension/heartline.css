@@ -921,7 +921,7 @@ html.hl-mini-on #hl-sheet:not([hidden]) {
   max-width: min(100%, 50vh);
   height: auto;
   aspect-ratio: 1;
-  margin: auto auto 4px; /* with the controls' bottom margin: centred below the header */
+  margin: 8px auto 4px; /* near the top, like a phone player; spare room goes under the controls */
   border-radius: 12px;
   box-shadow: var(--hl-shadow-2);
 }
@@ -1023,11 +1023,19 @@ html.hl-mini-on #hl-sheet:not([hidden]) {
   font-variant-numeric: tabular-nums;
 }
 
+/* Five fixed slots (shuffle, previous, play, next, repeat): play stays in the middle even
+   when Spotify has no shuffle or repeat for what's playing. */
 .hl-sheet-controls {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  justify-items: center;
   align-items: center;
-  justify-content: space-between;
-  margin: 0 -8px auto;
+  margin: 0 -8px;
+}
+
+.hl-pbtn-absent {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .hl-pbtn-big {
@@ -1356,7 +1364,7 @@ html.hl-popover-open [data-hl-popover-host] :is([data-popper-placement], [role='
 .hl-sheet-extras {
   display: flex;
   justify-content: space-between;
-  margin: -4px -8px 0;
+  margin: auto -8px 0; /* at the bottom */
 }
 
 .hl-pbtn-small {
@@ -1451,4 +1459,9 @@ html.hl-hide-upsell a[href*='/download?'] {
 
 .hl-account {
   flex-wrap: wrap;
+}
+
+/* Queue stays at the right even when there's no Devices button. */
+.hl-sheet-extras .hl-pbtn[aria-label='Queue'] {
+  margin-left: auto;
 }

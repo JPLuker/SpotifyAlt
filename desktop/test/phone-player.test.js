@@ -174,8 +174,8 @@ test('phone player: shows the track and presses Spotify\'s own controls', async 
   const sheet = d.getElementById('hl-sheet');
   assert.equal(sheet.hidden, false);
   sheet.querySelector('[aria-label="Previous"]').click();
-  sheet.querySelector('.hl-pbtn-toggle[aria-label="Enable shuffle"]').click();
-  sheet.querySelector('.hl-pbtn-toggle[aria-label="Enable repeat"]').click();
+  sheet.querySelector('.hl-pbtn-toggle[aria-label="Shuffle off"]').click();
+  sheet.querySelector('.hl-pbtn-toggle[aria-label="Repeat off"]').click();
   assert.deepEqual(pressed, ['playpause', 'skip-forward', 'skip-back', 'shuffle', 'repeat']);
   const times = [...sheet.querySelectorAll('.hl-times span')].map((s) => s.textContent);
   assert.deepEqual(times, ['1:14', '4:25']);
@@ -443,14 +443,34 @@ test('now playing lookup: a 429 stops it until Retry-After (it looped on Joseph\
   assert.equal(calls.filter((c) => c.url.includes('currently-playing')).length, 1);
 });
 
-test('lyrics: mirrors Spotify\'s button, disabled when the song has none', async () => {
-  const html = HOME.replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="lyrics-button" aria-label="Looks like we don\'t have the lyrics for this song" disabled>L</button>volume</div>');
+test('player sheet: no lyrics button; shuffle and repeat read from Spotify\'s live labels', async () => {
+  // The live bar: shuffle has no test id; labels say what the button does next.
+  const html = HOME
+    .replace('<button data-testid="control-button-shuffle" aria-label="Enable shuffle" aria-checked="false">sh</button>', '<button aria-label="Disable Shuffle for Daily Mix 1">sh</button>')
+    .replace('<button data-testid="control-button-repeat" aria-label="Enable repeat" aria-checked="false">rp</button>', '<button data-testid="control-button-repeat" aria-label="Disable repeat">rp</button>')
+    .replace('<div class="np-right">volume</div>', '<div class="np-right"><button data-testid="lyrics-button" aria-label="Lyrics">L</button>volume</div>');
   const { d } = setup({ html });
   await tick();
-  const btn = d.querySelector('#hl-sheet [data-icon="lyrics"]');
-  assert.ok(btn && !btn.hidden);
-  assert.equal(btn.disabled, true);
-  assert.match(btn.getAttribute('aria-label'), /don't have the lyrics/);
+  const sheet = d.getElementById('hl-sheet');
+  assert.equal(sheet.querySelector('[data-icon="lyrics"]'), null, 'no lyrics button');
+  const [shuffle, repeat] = [...sheet.querySelectorAll('.hl-pbtn-toggle')];
+  assert.ok(!shuffle.classList.contains('hl-pbtn-absent'), 'shuffle found without a test id');
+  assert.equal(shuffle.getAttribute('aria-pressed'), 'true');
+  assert.equal(shuffle.getAttribute('aria-label'), 'Shuffle on');
+  assert.equal(repeat.getAttribute('aria-pressed'), 'true');
+  assert.equal(repeat.getAttribute('aria-label'), 'Repeat one');
+  assert.ok(repeat.classList.contains('hl-pbtn-one'));
+});
+
+test('player sheet: repeat labels map to off / all / one', async () => {
+  const states = {};
+  for (const label of ['Enable repeat', 'Enable repeat one', 'Disable repeat']) {
+    const html = HOME.replace('<button data-testid="control-button-repeat" aria-label="Enable repeat" aria-checked="false">rp</button>', `<button data-testid="control-button-repeat" aria-label="${label}">rp</button>`);
+    const { d } = setup({ html });
+    await tick();
+    states[label] = d.querySelectorAll('#hl-sheet .hl-pbtn-toggle')[1].getAttribute('aria-label');
+  }
+  assert.deepEqual(states, { 'Enable repeat': 'Repeat off', 'Enable repeat one': 'Repeat all', 'Disable repeat': 'Repeat one' });
 });
 
 test('devices: the popover Spotify opens is found and shown as a sheet', async () => {

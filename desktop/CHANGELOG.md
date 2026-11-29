@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.11] — 2026-11-29
+### Changed
+- Shared page script update for the Android player sheet (no desktop change).
+
 ## [0.3.10] — 2026-11-29
 ### Fixed
 - Saving to Liked Songs retries with the other list name when Spotify answers 400 (newer builds use `libraryItemUris`).
