@@ -1052,9 +1052,8 @@ html.hl-mini-on #hl-sheet:not([hidden]) {
 
 /* 6g. Top bar and Heartline's screens (Home, Library). No bottom bar: Home is one Back away. */
 
-/* The top bar keeps Spotify's search; Library and Settings sit at the right (#hl-top). The
-   Home button, logo, profile menu, notifications, listening activity and app install go. */
-html.hl-screens #global-nav-bar [data-testid='home-button'],
+/* The top bar: Spotify's Home button and search on the left, Library and Settings at the
+   right (#hl-top). The logo, profile menu, notifications, listening activity and app install go. */
 html.hl-screens #global-nav-bar [data-testid='whats-new-feed-button'],
 html.hl-screens #global-nav-bar [data-testid='friend-activity-button'],
 html.hl-screens #global-nav-bar [data-testid='user-widget-link'],

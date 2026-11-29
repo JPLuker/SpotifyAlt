@@ -554,3 +554,14 @@ test('start-up: a loading screen until Heartline\'s player is up; signed out it 
   assert.ok(!out.d.documentElement.classList.contains('hl-booting'), 'signed out: no wait');
   void w;
 });
+
+test('Home button (Spotify\'s, left of search) closes the Library and goes Home', async () => {
+  const { w, d } = setup();
+  await signIn(w);
+  await pageLoadsLibrary(w);
+  d.querySelector('#hl-top [data-top="library"]').click();
+  assert.ok(!d.getElementById('hl-library').hidden);
+  d.querySelector('#global-nav-bar [data-testid="home-button"]').click();
+  assert.ok(d.getElementById('hl-library').hidden, 'Library closes');
+  assert.ok(!d.getElementById('hl-home').hidden, 'Home shows');
+});

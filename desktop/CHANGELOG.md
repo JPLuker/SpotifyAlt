@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.14] — 2026-11-29
+### Changed
+- Shared page script update for Android: Home button left of search (no desktop change).
+
 ## [0.3.13] — 2026-11-29
 ### Changed
 - Shared page script update for Android: queue and devices inside the player, shuffle and repeat show at once (no desktop change).

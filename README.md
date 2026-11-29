@@ -17,7 +17,7 @@ The Spotify web player as its own app, with the heart button back and Spotify re
 
 Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" run (Actions tab, `spotifyalt-android` artifact). It's signed with your release key, so each new one installs over the last and keeps you signed in. The `-debug.apk` beside it is for troubleshooting only. arm64 only, which covers current phones.
 
-- **Phone layout:** the top bar has Spotify's search, then **Library** and **Settings** at the right. There's no Home button: Home is always one Back away. The page fits the screen; shelves scroll sideways and song lists show title and length only.
+- **Phone layout:** the top bar has **Home** and Spotify's search on the left, **Library** and **Settings** at the right. Home is also always one Back away. The page fits the screen; shelves scroll sideways and song lists show title and length only.
 - **Home:** Heartline's own Home shows only your music in a fixed set of sections that ends (no endless feed): Jump back in (Liked Songs and your Recents), Made for you (your Daily Mixes and the like), your mixes, and your playlists. Shelves like "More like …", stations and new releases stay out. It's built from what Spotify's page already loads, so it makes no extra requests. Turn it off in settings to get Spotify's Home back.
 - **Library:** your playlists (Liked Songs first), albums, artists and podcasts.
 - **Start-up:** a loading screen with the heart until Heartline's player and Home are ready (10 s at most), so Spotify's own bar doesn't flash first.

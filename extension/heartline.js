@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.13';
+  const VERSION = '0.3.14';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -2440,6 +2440,18 @@
     if (!on) return;
     if (!screens) screens = buildScreens();
     for (const el of [screens.top, screens.home, screens.library, screens.sideBar]) if (!el.isConnected) document.body.append(el);
+    // Spotify's Home button (left of search) also closes whatever Heartline has open; on
+    // Home already, Spotify doesn't navigate, so nothing else would.
+    const homeBtn = document.querySelector('#global-nav-bar [data-testid="home-button"]');
+    if (homeBtn && !homeBtn.hasAttribute('data-hl-home')) {
+      homeBtn.setAttribute('data-hl-home', '');
+      homeBtn.addEventListener('click', () => {
+        if (panel && panel.open) panel.close();
+        closePanels();
+        setSheetOpen(false);
+        setLibraryShown(false);
+      }, true);
+    }
     const me = signedIn();
     screens.top.querySelector('[data-top="library"]').hidden = !me;
     if (!me) libraryShown = false;
