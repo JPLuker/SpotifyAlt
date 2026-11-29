@@ -623,6 +623,9 @@ html.hl-phone [data-hl-row] > * {
 
 /* The list of shelves, moved so headers start 16 px in (alignShelves measures it). */
 html.hl-phone [data-hl-list] {
+  box-sizing: border-box !important;
+  width: calc(100% + 2 * var(--hl-shift, 0px)) !important;
+  max-width: none !important;
   margin-inline: calc(-1 * var(--hl-shift, 0px)) !important;
 }
 

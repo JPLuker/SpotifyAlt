@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.4] — 2026-11-29
+### Changed
+- Shared page script update for Android: shelves reach the right edge again after the margin fix (no desktop change).
+
 ## [0.3.3] — 2026-11-29
 ### Changed
 - Shared page script update for Android: phone margins measured on the page, Heartline's player only once a track shows (no desktop change).

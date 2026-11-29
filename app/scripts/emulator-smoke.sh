@@ -86,6 +86,7 @@ if d.get("mainBg") not in ("rgb(25, 25, 24)", "rgb(17, 17, 16)", None): problems
 inset = d.get("shelfInset") or {}
 if inset.get("head") is not None and not (8 <= inset["head"] <= 24): problems.append(f"shelf headers start {inset['head']} px in, should be about 16")
 if inset.get("head") is not None and inset.get("cover") is not None and abs(inset["head"] - inset["cover"]) > 4: problems.append(f"first cover ({inset['cover']} px) doesn't line up with its header ({inset['head']} px)")
+if inset.get("listRight") is not None and inset.get("width") and inset["listRight"] < inset["width"] - 4: problems.append(f"shelves stop {inset['width'] - inset['listRight']} px short of the right edge")
 if d.get("miniOn"): problems.append("Heartline's player is on while signed out (nothing playing)")
 # Nav must sit fully above the page: nav top + height <= main top.
 boxes = d.get("navBoxes") or []

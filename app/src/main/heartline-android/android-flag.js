@@ -109,7 +109,9 @@ setTimeout(() => {
             if (rect.width) head = Math.round(rect.left);
           }
           const img = shelf.querySelector('[data-hl-row] > * img');
-          return { head, cover: img ? Math.round(img.getBoundingClientRect().left) : null };
+          const list = shelf.parentElement;
+          return { head, cover: img ? Math.round(img.getBoundingClientRect().left) : null,
+            listRight: list ? Math.round(list.getBoundingClientRect().right) : null, width: window.innerWidth };
         })(),
         miniOn: document.documentElement.classList.contains('hl-mini-on'),
         navBoxes: (() => {
