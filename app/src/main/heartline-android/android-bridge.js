@@ -67,6 +67,10 @@
       if (port && req) port.postMessage({ type: 'update', ...req });
       return;
     }
+    if (data.type === 'media' && ['toggle', 'next', 'previous'].includes(data.action)) {
+      if (port) port.postMessage({ type: 'media', action: data.action });
+      return;
+    }
     if (data.type === 'back') {
       if (port) port.postMessage({ type: 'back', root: data.root === true });
       return;

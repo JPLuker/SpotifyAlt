@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.15] — 2026-11-29
+### Added
+- App and tray icons: Joseph's Heartline logo (issue #3). The tray appears now that its icon exists, and the Windows MSI builds.
+
 ## [0.3.14] — 2026-11-29
 ### Changed
 - Shared page script update for Android: Home button left of search (no desktop change).

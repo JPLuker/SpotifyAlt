@@ -105,3 +105,14 @@ test('update requests go to the app and its state comes back to the page', async
   assert.equal(got.length, 1);
   assert.equal(got[0].status, 'Up to date');
 });
+
+test('play / next / previous from Heartline\'s player go to the app; nothing else does', async () => {
+  const { w, ports } = setup();
+  fromPage(w, { source: 'heartline-page', type: 'media', action: 'toggle' });
+  fromPage(w, { source: 'heartline-page', type: 'media', action: 'next' });
+  fromPage(w, { source: 'heartline-page', type: 'media', action: 'rm -rf' });
+  fromPage(w, { source: 'heartline-page', type: 'back', root: true });
+  await tick();
+  assert.deepEqual(ports[0].sent.filter((m) => m.type === 'media').map((m) => m.action), ['toggle', 'next']);
+  assert.deepEqual(ports[0].sent.filter((m) => m.type === 'back').map((m) => m.root), [true]);
+});

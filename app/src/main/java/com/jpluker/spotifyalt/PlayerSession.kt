@@ -372,6 +372,10 @@ object PlayerSession {
                     if (state.playing) startMediaService()
                 }
                 "hello" -> Log.i(TAG, "Heartline connected")
+                // Heartline's own play / next / previous buttons: the same path as the notification.
+                "media" -> json.optString("action").takeIf { it in setOf("toggle", "next", "previous") }?.let { a ->
+                    main.post { command(a) }
+                }
                 "back" -> {
                     backPending = false
                     if (json.optBoolean("root")) main.post { MainActivity.current?.get()?.moveTaskToBack(true) }

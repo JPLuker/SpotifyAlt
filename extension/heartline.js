@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.14';
+  const VERSION = '0.3.15';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1846,6 +1846,23 @@
     }, 900);
   }
 
+  // Play / next / previous in the Android app go through Android's media controls (the
+  // notification's path, GeckoView's media session); the app presses Spotify's button if
+  // there's no media session yet. Elsewhere: Spotify's button. Each press is logged.
+  function transport(action) {
+    const before = readPlayer().playing;
+    if (ANDROID && IN_APP) {
+      window.postMessage({ source: 'heartline-page', type: 'media', action }, window.location.origin);
+    } else {
+      clickControl(action === 'toggle' ? SEL.playPause : action === 'next' ? SEL.next : SEL.previous);
+    }
+    setTimeout(() => {
+      const btn = document.querySelector(SEL.playPause);
+      note('control', `${action}: ${ANDROID && IN_APP ? 'app' : 'page'}; playing ${before} -> ${readPlayer().playing} (Spotify's button ${btn ? `"${btn.getAttribute('aria-label')}"${btn.disabled ? ' disabled' : ''}` : 'missing'}, media ${navigator.mediaSession ? navigator.mediaSession.playbackState : 'none'})`);
+      renderPlayer();
+    }, 1200);
+  }
+
   let player = null; // { mini, sheet, parts }
   let hadTrack = false;
 
@@ -1877,8 +1894,8 @@
     open.append(parts.miniArt, text);
     open.addEventListener('click', () => setSheetOpen(true));
     parts.miniHeart = makeButton('hl-pbtn-like', 'Save to Liked Songs', null, () => pressHeart(parts.miniHeart));
-    parts.miniPlay = makeButton('hl-pbtn-play', 'Play', 'play', () => clickControl(SEL.playPause));
-    parts.miniNext = makeButton('', 'Next', 'next', () => clickControl(SEL.next));
+    parts.miniPlay = makeButton('hl-pbtn-play', 'Play', 'play', () => transport('toggle'));
+    parts.miniNext = makeButton('', 'Next', 'next', () => transport('next'));
     mini.append(line, open, parts.miniHeart, parts.miniPlay, parts.miniNext);
 
     const sheet = document.createElement('div');
@@ -1939,9 +1956,9 @@
     const ctrls = document.createElement('div');
     ctrls.className = 'hl-sheet-controls';
     parts.shuffle = makeButton('hl-pbtn-toggle', 'Shuffle', 'shuffle', () => pressToggle(CTRL.shuffle, 'shuffle'));
-    parts.prev = makeButton('', 'Previous', 'previous', () => clickControl(SEL.previous));
-    parts.play = makeButton('hl-pbtn-play hl-pbtn-big', 'Play', 'play', () => clickControl(SEL.playPause));
-    parts.next = makeButton('', 'Next', 'next', () => clickControl(SEL.next));
+    parts.prev = makeButton('', 'Previous', 'previous', () => transport('previous'));
+    parts.play = makeButton('hl-pbtn-play hl-pbtn-big', 'Play', 'play', () => transport('toggle'));
+    parts.next = makeButton('', 'Next', 'next', () => transport('next'));
     parts.repeat = makeButton('hl-pbtn-toggle', 'Repeat', 'repeat', () => pressToggle(CTRL.repeat, 'repeat'));
     ctrls.append(parts.shuffle, parts.prev, parts.play, parts.next, parts.repeat);
     const extras = document.createElement('div');
@@ -2543,6 +2560,8 @@
   }
 
   function openSpotifyPanel(selector, what, retried = false) {
+    const panelNow = document.getElementById(PANEL_ID);
+    note('panel', `${what}: pressed; button ${document.querySelector(selector) ? 'found' : 'missing'}, panel ${panelNow ? `"${(panelNow.getAttribute('aria-label') || '').slice(0, 30)}"` : 'none'}`);
     // Spotify's buttons toggle its panel: if it's already on this, pressing would close it.
     if (PANEL_LABEL[what] && panelShowing(what)) {
       showSpotifyPanel(what);

@@ -565,3 +565,27 @@ test('Home button (Spotify\'s, left of search) closes the Library and goes Home'
   assert.ok(d.getElementById('hl-library').hidden, 'Library closes');
   assert.ok(!d.getElementById('hl-home').hidden, 'Home shows');
 });
+
+test('in the Android app, play / next go through the app\'s media controls, and are logged', async () => {
+  const dom = new JSDOM(HOME, { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
+  const w = dom.window;
+  windows.push(w);
+  w.__HEARTLINE_PLATFORM__ = 'android';
+  w.__HEARTLINE_APP__ = true;
+  w.fetch = async () => response(200, { data: {} });
+  w.eval(SCRIPT);
+  const d = w.document;
+  await tick();
+  const sent = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-page' && e.data.type === 'media') sent.push(e.data.action);
+  });
+  let spotifyClicks = 0;
+  d.querySelector('[data-testid="control-button-playpause"]').addEventListener('click', () => spotifyClicks++);
+  d.querySelector('#hl-mini .hl-pbtn-play').click();
+  d.querySelector('#hl-mini [aria-label="Next"]').click();
+  await tick(1400);
+  assert.deepEqual(sent, ['toggle', 'next']);
+  assert.equal(spotifyClicks, 0, 'not Spotify\'s hidden button');
+  assert.match(w.__heartline.diagnosticText(), /control: toggle: app; playing/);
+});

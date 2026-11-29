@@ -51,6 +51,8 @@ CI builds both on every push. Android needs AGP 9.1, Gradle 9.3 and compileSdk 3
 
 ## Credits
 
+- Logo and app icon: Joseph ([art/](art/README.md)).
+
 Made by Joseph Luker. GeckoView by Mozilla. The heart lookup approach and starting query hashes come from [Heartify](https://github.com/momir64/heartify) by Momir Stanišić.
 
 Not made by, endorsed by or connected to Spotify.

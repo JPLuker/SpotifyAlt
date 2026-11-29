@@ -177,7 +177,7 @@ class SpotifyAltService : Service() {
     }
 
     private fun buildNotification() = NotificationCompat.Builder(this, CHANNEL_ID)
-        .setSmallIcon(android.R.drawable.ic_media_play)
+        .setSmallIcon(R.drawable.ic_stat_heartline)
         .setContentIntent(contentIntent())
         .setContentTitle(title)
         .setContentText(artist)
