@@ -64,7 +64,7 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **Windows Widevine is not VMP-signed.** castLabs' EVS signing needs an account; until then Windows playback is unconfirmed.
 - **Android is arm64 only** to keep GeckoView's size down (Joseph's phone is a Pixel).
 - **Android release builds aren't minified** yet; GeckoView's R8 rules need checking first.
-- **The Android debug APK is signed with CI's throwaway debug key** and won't install over the previous one. Signed releases need the key from `app/scripts/setup-signing.sh`.
+- **Android signing:** Joseph's release key is in the repo's secrets (set up 2026-11-29 with `app/scripts/setup-signing.sh`). CI's `SpotifyAlt-<v>-Android-arm64.apk` is signed with it and installs over the last one; the `-debug.apk` beside it uses CI's throwaway key. The `qa` build type (release settings, debug key) exists only for the emulator test.
 
 ## Waiting on Joseph
-The Android release key (one line: `gh repo clone JPLuker/SpotifyAlt && cd SpotifyAlt && bash app/scripts/setup-signing.sh`), a phone test, and the app and tray icons (human-made art, issue #3).
+A phone test of the signed 0.3.10 (player bar, now-playing heart, nav), and the app and tray icons (human-made art, issue #3).
