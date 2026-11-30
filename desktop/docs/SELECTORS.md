@@ -2,6 +2,10 @@
 
 Everything Heartline relies on in Spotify's web player. When Spotify changes something, it breaks here first. All of these live at the top of `extension/heartline.js` (`SEL`, `NATIVE_LABELS`, `DEFAULT_HASHES`).
 
+**Checked on every phone and desktop:** `HOOKS` in `heartline.js` lists the ones Heartline needs while signed in. "Copy diagnostic info" shows `Spotify hooks: N/M found; missing: …`, and anything missing 20 s after start goes in "Recent problems". Add a hook there when you add one here.
+
+**Fallbacks when Spotify changes:** play, pause, next and previous use Spotify's own media-session controls (kept as Spotify hands them to the browser) when its buttons can't be found; playing or paused comes from the player's `player_state` (`is_paused`) when the play button can't be read; Spotify's own player bar comes back whenever Heartline's player can't show; hearts fall back to Spotify's button; the loading screen gives up after 10 s.
+
 | What | Where we find it | If it breaks |
 |---|---|---|
 | Spotify's own save button | `button[aria-label="Add to Liked Songs"]`, `button[aria-label="Add to playlist"]` | No hearts. Spotify's button stays (safe). English labels only. |

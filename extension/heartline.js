@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.20';
+  const VERSION = '0.3.21';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -397,6 +397,7 @@
   function trackFromCluster(json) {
     const ps = json && (json.player_state || (json.cluster && json.cluster.player_state));
     if (ps && ps.options && typeof ps.options === 'object') playerOptions = ps.options;
+    notePlayerState(ps);
     if (ps && ps.track && typeof ps.track === 'object' && isTrackUri(ps.track.uri)) playerTrack = ps.track;
     const uri = json && (json.player_state || (json.cluster && json.cluster.player_state) || {}).track;
     const value = uri && uri.uri;
@@ -483,6 +484,45 @@
   // The current track as the player describes it: metadata has album_uri, artist_uri and the
   // cover (image_large_url = spotify:image:<id>), the song's own, not the playlist's.
   let playerTrack = null;
+  // Playing or paused as the player describes it (player_state.is_playing / is_paused): used
+  // when Spotify's play button can't be read.
+  let playerPlaying = null;
+  function notePlayerState(ps) {
+    if (ps && typeof ps.is_paused === 'boolean') playerPlaying = !ps.is_paused && ps.is_playing !== false;
+  }
+
+  // Spotify's own play / pause / next / previous, as it hands them to the media session (the
+  // phone's media controls, media keys). Kept so Heartline can still play and skip if Spotify
+  // renames or moves its buttons.
+  const mediaHandlers = new Map();
+  try {
+    const ms = navigator.mediaSession;
+    if (ms && typeof ms.setActionHandler === 'function') {
+      const setActionHandler = ms.setActionHandler.bind(ms);
+      ms.setActionHandler = function (action, handler) {
+        if (typeof action === 'string') {
+          if (typeof handler === 'function') mediaHandlers.set(action, handler);
+          else mediaHandlers.delete(action);
+        }
+        return setActionHandler(action, handler);
+      };
+    }
+  } catch (err) {
+    // No media session here: Spotify's buttons only.
+  }
+
+  /** Spotify's media-session action (play, pause, nexttrack, previoustrack); true if it ran. */
+  function pageMedia(action) {
+    const handler = mediaHandlers.get(action);
+    if (!handler) return false;
+    try {
+      handler({ action });
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   if (typeof window.WebSocket === 'function') {
     const PageWebSocket = window.WebSocket;
     const HeartlineWebSocket = function WebSocket(...args) {
@@ -508,6 +548,7 @@
     for (const p of payloads) {
       const opts = p?.cluster?.player_state?.options;
       if (opts && typeof opts === 'object') playerOptions = opts;
+      notePlayerState(p?.cluster?.player_state);
       const tr = p?.cluster?.player_state?.track;
       if (tr && typeof tr === 'object' && isTrackUri(tr.uri)) playerTrack = tr;
       const uri = p?.cluster?.player_state?.track?.uri;
@@ -1161,6 +1202,7 @@
       `UA: ${navigator.userAgent}`,
       `Page: ${location.pathname}  width: ${window.innerWidth}px`,
       `Signed in: ${document.querySelector('[data-testid="login-button"]') ? 'no' : 'yes'}`,
+      `Spotify hooks: ${hookText()}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
       `Hearts: ${statusText()}`,
@@ -1662,6 +1704,47 @@
     lyrics: '[data-testid="lyrics-button"]',
   };
 
+  // Everything Heartline needs from Spotify's page and data while you're signed in, checked
+  // for "Copy diagnostic info" so one paste says what Spotify changed (docs/SELECTORS.md).
+  // Each one has a fallback; this list is how we find out we're on it.
+  const HOOKS = [
+    ['layout grid', () => document.querySelector('[data-testid="root"]')],
+    ['nav bar', () => document.getElementById('global-nav-bar')],
+    ['home button', () => document.querySelector('#global-nav-bar [data-testid="home-button"]')],
+    ['page', () => document.getElementById('main-view')],
+    ['play button', () => document.querySelector(SEL.playPause)],
+    ['next button', () => document.querySelector(SEL.next)],
+    ['previous button', () => document.querySelector(SEL.previous)],
+    ['now playing', () => document.querySelector(SEL.nowPlayingWidget)],
+    ['shuffle', () => document.querySelector(CTRL.shuffle)],
+    ['repeat', () => document.querySelector(CTRL.repeat)],
+    ['position', () => document.querySelector(CTRL.position)],
+    ['seek', () => document.querySelector(CTRL.seek)],
+    ['queue button', () => document.querySelector(CTRL.queue)],
+    ['devices button', () => document.querySelector(CTRL.devices)],
+    ['media controls', () => mediaHandlers.has('play') && mediaHandlers.has('nexttrack')],
+    ['player data', () => playerTrack],
+    ['library data', () => data.library],
+    ['save hashes', () => hashes.areEntitiesInLibrary && hashes.addToLibrary && hashes.removeFromLibrary],
+  ];
+
+  function hookReport() {
+    const missing = HOOKS.filter(([, found]) => {
+      try {
+        return !found();
+      } catch (err) {
+        return true;
+      }
+    }).map(([name]) => name);
+    return { total: HOOKS.length, missing };
+  }
+
+  function hookText() {
+    if (document.querySelector('[data-testid="login-button"]')) return 'not checked (signed out)';
+    const { total, missing } = hookReport();
+    return `${total - missing.length}/${total} found${missing.length ? `; missing: ${missing.join(', ')}` : ''}`;
+  }
+
   function svgIcon(name) {
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -1779,7 +1862,8 @@
       title: title.slice(0, 200),
       artist: artist.slice(0, 200),
       art: /^https:\/\//.test(art) ? art : '',
-      playing: /pause/i.test(label) || (!label && ms && ms.playbackState === 'playing'),
+      // Spotify's button first (what you see), then the player's own state, then the media session.
+      playing: label ? /pause/i.test(label) : playerPlaying !== null ? playerPlaying : !!(ms && ms.playbackState === 'playing'),
       pos,
       dur,
       shuffle: sh ? withExpected('shuffle', shuffleState(sh)) : null,
@@ -1918,6 +2002,8 @@
   // Play / next / previous in the Android app go through Android's media controls (the
   // notification's path, GeckoView's media session); the app presses Spotify's button if
   // there's no media session yet. Elsewhere: Spotify's button. Each press is logged.
+  const MEDIA_ACTION = { play: 'play', pause: 'pause', next: 'nexttrack', previous: 'previoustrack' };
+
   function transport(action) {
     const before = readPlayer().playing;
     const selector = action === 'toggle' ? SEL.playPause : action === 'next' ? SEL.next : SEL.previous;
@@ -1927,14 +2013,15 @@
     const sent = action === 'toggle' ? (before ? 'pause' : 'play') : action;
     if (ANDROID && IN_APP) {
       window.postMessage({ source: 'heartline-page', type: 'media', action: sent }, window.location.origin);
-    } else {
-      clickControl(selector);
+    } else if (!clickControl(selector)) {
+      pageMedia(MEDIA_ACTION[sent]);
     }
     setTimeout(() => {
       let fallback = '';
       // Nothing changed through the app's media controls: press Spotify's own button once.
       if (ANDROID && IN_APP && action === 'toggle' && readPlayer().playing === before) {
-        fallback = clickControl(selector) ? ', pressed Spotify\'s button' : ', Spotify\'s button not pressable';
+        fallback = clickControl(selector) ? ', pressed Spotify\'s button' :
+          pageMedia(MEDIA_ACTION[sent]) ? ', used Spotify\'s media controls' : ', Spotify\'s button not pressable';
       }
       const btn = document.querySelector(SEL.playPause);
       note('control', `${sent}: ${ANDROID && IN_APP ? 'app' : 'page'}; playing ${before} -> ${readPlayer().playing}${fallback} (Spotify's button ${btn ? `"${btn.getAttribute('aria-label')}"${btn.disabled ? ' disabled' : ''}` : 'missing'}, media ${navigator.mediaSession ? navigator.mediaSession.playbackState : 'none'})`);
@@ -2883,11 +2970,11 @@
   async function runCommand(command) {
     switch (command) {
       case 'playpause':
-        return clickControl(SEL.playPause);
+        return clickControl(SEL.playPause) || pageMedia(readPlayer().playing ? 'pause' : 'play');
       case 'next':
-        return clickControl(SEL.next);
+        return clickControl(SEL.next) || pageMedia('nexttrack');
       case 'previous':
-        return clickControl(SEL.previous);
+        return clickControl(SEL.previous) || pageMedia('previoustrack');
       case 'like': {
         const uri = currentTrackUri();
         if (!uri) return false;
@@ -2957,6 +3044,13 @@
       document.documentElement.appendChild(boot);
     }
     applySettings();
+    // Once the page has settled: anything Heartline needs that Spotify no longer has goes in
+    // "Recent problems", so the next diagnostics paste says what changed.
+    setTimeout(() => {
+      if (document.querySelector('[data-testid="login-button"]')) return;
+      const { missing } = hookReport();
+      if (missing.length) note('hooks', `Spotify page or data missing: ${missing.join(', ')} (fallbacks in use; see SELECTORS.md)`);
+    }, 20000);
     if (ANDROID && !document.head) document.addEventListener('DOMContentLoaded', applyViewport, { once: true });
     // Spotify rewriting <html>'s class list drops Heartline's state classes: restore at once.
     let fixes = 0;

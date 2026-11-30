@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.21] — 2026-11-29
+### Changed
+- Hardening against Spotify site changes: play, pause, next and previous fall back to Spotify's own media controls when its buttons can't be found; play / pause state falls back to the player's own data; "Copy diagnostic info" lists any Spotify hooks that went missing (and logs them 20 s after start).
+
 ## [0.3.20] — 2026-11-29
 ### Changed
 - Spotify's desktop-app ad in Settings ("Fine-tune your sound with the Linux app") is hidden in the Android app, and anywhere "Hide Premium and app download buttons" is on.
