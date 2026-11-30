@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.39] — 2026-11-30
+### Fixed
+- Search on a phone: while you type, the box takes the whole top bar, Spotify's suggestions span the screen, and the keyboard hints ("Navigate", "Enter") and the browse button go. Diagnostics gain a `Search:` line with the suggestions' outline. No desktop change.
+
 ## [0.3.38] — 2026-11-30
 ### Changed
 - Shared page script for Android's refresh: done in the background ten minutes after leaving the app (`idle-refresh`), and the refresh on return is skipped once you've touched the screen. No desktop change.

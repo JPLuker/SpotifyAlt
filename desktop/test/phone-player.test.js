@@ -818,3 +818,44 @@ test('DeepDive setup: one Connect saves and signs in; keys are never shown back'
   assert.match(box.textContent, /Dips are on/);
   assert.ok(!box.querySelector('input[data-dd-key="lastfm"]'), 'the key isn\'t shown back');
 });
+
+const SEARCHING = HOME
+  .replace('<button class="nb e-button" aria-label="Search">S</button>', '<div class="sbox"><form><input data-testid="search-input" type="search" value="dave"><button aria-label="Clear search">x</button></form><button data-testid="browse-button" aria-label="Browse">b</button></div>')
+  .replace('</body>', '<div id="portal"><div class="pop"><div role="listbox"><div role="option">unbelievable dave</div></div><div class="hints"><kbd>↑</kbd><kbd>↓</kbd><span> Navigate </span><kbd>Enter</kbd></div></div></div></body>');
+
+test('phone search: typing spreads the box over the top bar and the suggestions over the screen; desktop hints go', async () => {
+  const { w, d } = setup({ html: SEARCHING });
+  await signIn(w);
+  await tick(50);
+  const input = d.querySelector('[data-testid="search-input"]');
+  input.focus();
+  await tick(80);
+  const root = d.documentElement;
+  assert.ok(root.classList.contains('hl-search-focus'), 'flagged while typing');
+  assert.ok(d.querySelector('.sbox').hasAttribute('data-hl-search-box'), 'the pill (form and browse button), not the Home row');
+  assert.ok(!d.querySelector('[data-testid="home-button"]').closest('[data-hl-search-box]'));
+  const pop = d.querySelector('[data-hl-search-pop]');
+  assert.ok(pop && pop.contains(d.querySelector('[role="listbox"]')), 'the suggestions');
+  assert.ok(d.querySelector('.hints').hasAttribute('data-hl-search-hint'), '"Navigate … Enter" hidden');
+  assert.match(w.__heartline.diagnosticText(), /Search: typing; box yes; suggestions .*; hints hidden yes/);
+  input.blur();
+  await tick(250);
+  assert.ok(!root.classList.contains('hl-search-focus'), 'back to normal when you leave the box');
+  assert.ok(!d.querySelector('[data-hl-search-box], [data-hl-search-pop]'));
+});
+
+test('phone search: the stylesheet widens the box over Home and the buttons, and the suggestions to the screen', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'heartline.css'), 'utf8');
+  const rule = (sel) => {
+    const i = css.indexOf(`${sel} {`);
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  const box = rule('html.hl-search-focus [data-hl-search-box]');
+  assert.match(box, /left: 12px/);
+  assert.match(box, /right: 12px/);
+  assert.match(box, /z-index: 47/, 'over Heartline\'s right-hand buttons (46)');
+  assert.match(css, /html\.hl-search-focus #hl-top,\s*html\.hl-search-focus #global-nav-bar \[data-testid='home-button'\] \{\s*visibility: hidden/, 'Home and the right-hand buttons step aside');
+  const pop = rule('html.hl-search-focus [data-hl-search-pop]');
+  assert.match(pop, /left: 12px/);
+  assert.match(pop, /right: 12px/);
+});

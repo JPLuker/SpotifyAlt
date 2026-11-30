@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.38';
+  const VERSION = '0.3.39';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1606,6 +1606,7 @@
       `Spotify hooks: ${hookText()}`,
       `Connect: ${connectText()}`,
       `Top bar: ${topBarText()}`,
+      `Search: ${searchText()}`,
       `DeepDive: ${deepdiveState ? `${deepdiveState.connected ? 'connected' : deepdiveState.clientId ? 'not connected' : 'not set up'}, Last.fm ${deepdiveState.lastfm ? 'yes' : 'no'}` : 'no word from the app'}${window.__hlDeepDive ? `, jobs ${window.__hlDeepDive.jobs().map((j) => `${j.kind}:${j.status}`).join(' ') || 'none'}` : ''}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
@@ -3059,6 +3060,85 @@
       const fix = Math.round(px('--hl-nav-gap') + (gap - (s.left - h.right)));
       if (Math.abs(gap - (s.left - h.right)) > 1) root.style.setProperty('--hl-nav-gap', `${fix}px`);
     }
+  }
+
+  // ---- Search on a phone (Joseph: "Search is unusable like this")
+  // While you type, Spotify's search box takes the whole top bar instead of the gap between Home
+  // and the buttons on the right, its suggestions span the screen instead of the box's width, and
+  // the desktop keyboard hints ("Navigate", "Enter") and the browse button go.
+  function searchInput() {
+    return document.querySelector('#global-nav-bar input[data-testid="search-input"], #global-nav-bar input[type="search"], #global-nav-bar form input');
+  }
+
+  /** The search pill: the box around the form, up to (not including) the one with Home in it. */
+  function searchBox(input) {
+    let box = input.closest('form') || input.parentElement;
+    while (box.parentElement && box.parentElement.id !== 'global-nav-bar' &&
+      !box.parentElement.querySelector('[data-testid="home-button"]')) box = box.parentElement;
+    return box;
+  }
+
+  /** Spotify's suggestions: the visible list of options outside the page, as its own box. */
+  function searchPopover(input) {
+    const lists = [...document.querySelectorAll('[role="listbox"], [role="dialog"] [role="option"], [data-testid*="search-suggest"]')]
+      .map((n) => (n.getAttribute('role') === 'option' ? n.closest('[role="dialog"]') : n))
+      .filter((n) => n && !n.closest('#main-view') && !n.closest('.hl-panel') && !n.closest('#hl-dd'));
+    const list = lists.find((n) => n.getBoundingClientRect().height > 0) || lists[0];
+    if (!list) return null;
+    let pop = list;
+    while (pop.parentElement && pop.parentElement !== document.body && !pop.parentElement.contains(input) &&
+      pop.parentElement.id !== 'global-nav-bar') pop = pop.parentElement;
+    return pop.contains(input) ? list : pop;
+  }
+
+  function markSearch() {
+    const input = searchInput();
+    const on = PHONE() && hasFlag('hl-screens') && !!input && document.activeElement === input;
+    flag('hl-search-focus', on);
+    const box = on ? searchBox(input) : null;
+    markOnly('data-hl-search-box', box ? [[box, '']] : []);
+    const pop = on ? searchPopover(input) : null;
+    markOnly('data-hl-search-pop', pop ? [[pop, '']] : []);
+    const hints = [];
+    if (pop) {
+      // The keyboard hints row: "Navigate" with arrow keys, and "Enter".
+      for (const n of pop.querySelectorAll('div, li, footer, section')) {
+        const text = textOf(n).replace(/\s+/g, ' ').trim();
+        // Words only ("↑↓ Navigate Enter" → "navigate enter"): every word a keyboard hint.
+        const words = text.toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+        if (/\bnavigate\b/.test(words) && /^((navigate|enter|select|open|close|esc|to|and|tab)( |$))+$/.test(words)) {
+          let row = n;
+          while (row.parentElement && row.parentElement !== pop && textOf(row.parentElement).replace(/\s+/g, ' ').trim() === text) row = row.parentElement;
+          hints.push([row, '']);
+          break;
+        }
+      }
+    }
+    markOnly('data-hl-search-hint', hints);
+  }
+
+  let searchTimer = null;
+  function scheduleSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(markSearch, 30);
+  }
+  document.addEventListener('focusin', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#global-nav-bar')) scheduleSearch();
+  }, true);
+  document.addEventListener('focusout', () => setTimeout(markSearch, 150), true);
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.closest && e.target.closest('#global-nav-bar')) {
+      scheduleSearch();
+      setTimeout(markSearch, 400); // suggestions arrive after the request
+    }
+  }, true);
+
+  function searchText() {
+    const input = searchInput();
+    if (!input) return 'no search box';
+    const pop = document.querySelector('[data-hl-search-pop]');
+    return `${hasFlag('hl-search-focus') ? 'typing' : 'closed'}; box ${document.querySelector('[data-hl-search-box]') ? 'yes' : 'no'}; ` +
+      `suggestions ${pop ? outlineOf(pop, 14, 3) : 'none'}; hints hidden ${document.querySelector('[data-hl-search-hint]') ? 'yes' : 'no'}`;
   }
 
   /** Left pair vs right pair: distance from the edge and the gap, in px. */

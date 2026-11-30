@@ -29,4 +29,5 @@ shot ddresult '#ddresult'
 shot ddchip '#ddchip'
 shot ddartist '#ddartist'
 shot dddive '#dddive'
+shot search '#search'
 echo "$out"

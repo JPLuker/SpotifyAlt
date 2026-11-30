@@ -121,6 +121,13 @@
     const lib = location.hash === '#library';
     const queue = location.hash === '#queue';
     const deepdive = location.hash === '#deepdive';
+    const searching = location.hash === '#search';
+    if (searching) {
+      // Spotify's search pill and its suggestions (positioned under the box, as on the phone).
+      document.querySelector('#global-nav-bar [aria-label="Search"]').outerHTML = '<div class="sbox" style="display:flex;align-items:center;gap:8px;height:48px;padding:0 12px;border-radius:24px;background:#1f1f1f;width:150px"><form style="flex:1;min-width:0"><input data-testid="search-input" type="search" value="dave" style="width:100%;background:none;border:0;color:#fff"></form><button data-testid="browse-button" aria-label="Browse" style="background:none;border:0;color:#fff">b</button></div>';
+      const sug = ['unbelievable dave', 'unbelievable dave east', 'unbelievable dave blunts', 'unbelievable dave matthews'].map((t) => `<div role="option" style="padding:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff">${t}</div>`).join('');
+      document.body.insertAdjacentHTML('beforeend', `<div id="portal" style="position:absolute;top:60px;left:70px;width:170px;background:#282828;border-radius:8px"><div role="listbox">${sug}</div><div class="hints" style="color:#aaa;padding:8px"><kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>Enter</kbd></div></div>`);
+    }
     const ddView = /^#dd(hub|result|chip|artist|dive)$/.exec(location.hash);
     if (queue) {
       // Spotify's right panel and its Queue button, for the preview.
@@ -171,6 +178,7 @@
     s.onload = () => {
       window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 } }) });
       if (lib) setTimeout(() => document.querySelector('#hl-top [data-top="library"]').click(), 500);
+      if (searching) setTimeout(() => document.querySelector('[data-testid="search-input"]').focus(), 600);
       // DeepDive's screen (connected), with jobs: the Android-only scripts, loaded after heartline.js.
       if (ddView) {
         const base = new URL('../../../app/src/main/heartline-android/', location.href).href;

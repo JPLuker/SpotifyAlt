@@ -1139,6 +1139,65 @@ html.hl-screens #global-nav-bar {
   padding-right: 124px !important;
 }
 
+/* Typing a search: the box takes the whole top bar (over Home and the right-hand buttons), the
+   suggestions span the screen, the keyboard hints and browse button go (markSearch). */
+html.hl-search-focus [data-hl-search-box] {
+  position: fixed !important;
+  z-index: 47 !important;
+  top: calc((var(--hl-nav-h, 56px) - 48px) / 2) !important;
+  left: 12px !important;
+  right: 12px !important;
+  width: auto !important;
+  max-width: none !important;
+  height: 48px !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  border-radius: 24px !important;
+  background: var(--hl-surface-2) !important;
+}
+
+/* Spotify's top bar sits below Heartline's buttons, so the buttons step aside while you type. */
+html.hl-search-focus #hl-top,
+html.hl-search-focus #global-nav-bar [data-testid='home-button'] {
+  visibility: hidden !important;
+}
+
+html.hl-search-focus [data-hl-search-box] form,
+html.hl-search-focus [data-hl-search-box] form > *,
+html.hl-search-focus [data-hl-search-box] input {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+html.hl-search-focus [data-hl-search-box] [data-testid='browse-button'],
+html.hl-search-focus [data-hl-search-box] button[aria-label*='rowse'] {
+  display: none !important;
+}
+
+html.hl-search-focus [data-hl-search-pop] {
+  position: fixed !important;
+  z-index: 70 !important;
+  top: calc(var(--hl-nav-h, 56px) + 4px) !important;
+  left: 12px !important;
+  right: 12px !important;
+  bottom: auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  max-height: calc(100dvh - var(--hl-nav-h, 56px) - 16px) !important;
+  margin: 0 !important;
+  overflow-y: auto !important;
+  transform: none !important;
+  border-radius: 12px !important;
+  background: var(--hl-surface-2) !important;
+  box-shadow: var(--hl-shadow-2) !important;
+}
+
+[data-hl-search-hint] {
+  display: none !important;
+}
+
 /* DeepDive's button joins Library and Settings once it's connected. */
 html.hl-screens:has(#hl-top .hl-dd-top) #global-nav-bar {
   padding-right: 176px !important;
