@@ -303,7 +303,7 @@ test('Back closes the DeepDive screen; a running job skips the refresh on return
   const { d, dd, w } = setup({ api: (u) => (u.includes('/v1/me/tracks') ? new Promise((r) => { release = () => r(json(200, { items: [], total: 0, next: null })); }) : null) });
   dd.start('dive', { artist: ARTIST });
   await until(() => release);
-  w.__heartline.runCommand('resume:1200000');
+  w.__heartline.runCommand('resume:1'); // away 1 ms: this page wasn't refreshed meanwhile
   await tick(20);
   assert.match(w.__heartline.diagnosticText(), /a DeepDive job is running, no refresh/);
   dd.open({ name: 'hub' });

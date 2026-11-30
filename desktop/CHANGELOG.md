@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.38] — 2026-11-30
+### Changed
+- Shared page script for Android's refresh: done in the background ten minutes after leaving the app (`idle-refresh`), and the refresh on return is skipped once you've touched the screen. No desktop change.
+
 ## [0.3.37] — 2026-11-30
 ### Changed
 - Shared CSS for Android's DeepDive Dive results: two sections, copies to like and songs new to you. No desktop change.

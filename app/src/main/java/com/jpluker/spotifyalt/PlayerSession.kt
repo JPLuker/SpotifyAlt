@@ -159,6 +159,22 @@ object PlayerSession {
 
     fun wentAway() {
         awaySince = android.os.SystemClock.elapsedRealtime()
+        main.removeCallbacks(refreshWhileAway)
+        main.postDelayed(refreshWhileAway, REFRESH_AFTER_MS)
+    }
+
+    /**
+     * Ten minutes after leaving the app: refresh Spotify's page in the background, so it's fresh
+     * before you come back (Joseph: the refresh on opening "will interrupt me scrolling"). The page
+     * decides (not while music plays here or a DeepDive job runs). Skipped if it fires late, as
+     * after Android has frozen the app: then it would land just as you open it.
+     */
+    private val refreshWhileAway = Runnable {
+        val since = awaySince
+        if (since == 0L) return@Runnable
+        val away = android.os.SystemClock.elapsedRealtime() - since
+        if (away > REFRESH_AFTER_MS + 60_000L) return@Runnable
+        if (port != null) sendToPage("idle-refresh")
     }
 
     /**
@@ -168,6 +184,7 @@ object PlayerSession {
      * with no page to ask, the app reloads it.
      */
     fun cameBack() {
+        main.removeCallbacks(refreshWhileAway)
         val since = awaySince
         awaySince = 0L
         if (since == 0L) return

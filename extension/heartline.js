@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.37';
+  const VERSION = '0.3.38';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -117,6 +117,17 @@
   // signed in as a player before you press play, unless music is playing here right now.
   function refreshOnReturn(awayMs) {
     const minutes = Math.round(awayMs / 60000);
+    // Refreshed in the background while you were away: already fresh.
+    if (pageAgeMs() < awayMs) {
+      note('player', `back after ${minutes} min: refreshed while you were away`);
+      return false;
+    }
+    // The message can take a couple of seconds to arrive; if you've started using the app by
+    // then, a loading screen would cut in (Joseph). "No such device" still recovers a lost player.
+    if (lastInputAt > visibleAt) {
+      note('player', `back after ${minutes} min: you're already using it, no refresh`);
+      return false;
+    }
     if (ddHooks.busy()) {
       note('player', `back after ${minutes} min: a DeepDive job is running, no refresh`);
       return false;
@@ -131,8 +142,37 @@
       // still refresh: this is one tap of yours, not a loop
     }
     note('player', `back after ${minutes} min: refreshing Spotify's page`);
+    reloading = true;
+    flag('hl-booting', true); // the loading screen at once, not after the reload starts
     setTimeout(() => location.reload(), 50);
     return true;
+  }
+
+  /** In the background, ten minutes after leaving the app: refresh unless something's going on. */
+  function refreshWhileAway() {
+    if (document.visibilityState === 'visible') return note('player', 'idle refresh: the app is open, skipped');
+    if (ddHooks.busy()) return note('player', 'idle refresh: a DeepDive job is running, skipped');
+    if (readPlayer().playing && !playingElsewhere()) return note('player', 'idle refresh: music playing here, skipped');
+    try {
+      sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+    } catch (err) { /* one reload, from the app's timer */ }
+    location.reload();
+  }
+
+  let reloading = false;
+  const pageStart = Date.now();
+  const pageAgeMs = () => Date.now() - pageStart;
+  // When the page last became visible, and when you last touched it.
+  let visibleAt = Date.now();
+  let lastInputAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') visibleAt = Date.now();
+  });
+  // Not 'scroll': Spotify scrolls the page itself at times.
+  for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+    window.addEventListener(type, () => {
+      lastInputAt = Date.now();
+    }, { capture: true, passive: true });
   }
   function recoverPlayer(reason) {
     const text = String((reason && reason.message) || reason || '');
@@ -3495,6 +3535,7 @@
 
   async function runCommand(command) {
     if (/^resume:\d+$/.test(command)) return refreshOnReturn(Number(command.slice(7)));
+    if (command === 'idle-refresh') return refreshWhileAway();
     if (/^deepdive-open:[A-Za-z0-9_-]{1,40}$/.test(command)) return ddHooks.open(command.slice(14));
     switch (command) {
       case 'playpause':
@@ -3560,7 +3601,7 @@
   // Spotify's own bar and Home don't flash first (Joseph, 2026-11-29). At most 10 s.
   const bootAt = Date.now();
   function checkBoot() {
-    if (!hasFlag('hl-booting')) return;
+    if (!hasFlag('hl-booting') || reloading) return; // covering a reload: stays until the page goes
     const elapsed = Date.now() - bootAt;
     const main = document.getElementById('main-view');
     const signedOut = !!document.querySelector('[data-testid="login-button"]');

@@ -182,16 +182,61 @@ test('the notification gets Heartline\'s playing state and position, not the med
 });
 
 test('opening the app after a while refreshes the page, unless music is playing here', async () => {
+  // resume:1 = away 1 ms, so this page counts as older than the time away (not refreshed meanwhile).
   const { w, command } = setup({ playing: false });
   await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
-  command('resume:1200000');
+  await tick(20);
+  command('resume:1');
   await tick(100);
-  assert.match(w.__heartline.diagnosticText(), /back after 20 min: refreshing Spotify's page/);
+  assert.match(w.__heartline.diagnosticText(), /back after 0 min: refreshing Spotify's page/);
+  assert.ok(w.document.documentElement.classList.contains('hl-booting'), 'the loading screen at once');
 
   const playing = setup({ playing: true });
   await playing.w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
   await tick(20);
-  playing.command('resume:1200000');
+  playing.command('resume:1');
   await tick(100);
-  assert.match(playing.w.__heartline.diagnosticText(), /back after 20 min: music playing here, no refresh/);
+  assert.match(playing.w.__heartline.diagnosticText(), /back after 0 min: music playing here, no refresh/);
+});
+
+test('the refresh on return never cuts in once you\'ve started using the app (Joseph: it interrupted scrolling)', async () => {
+  const { w, command } = setup({ playing: false });
+  await tick(20);
+  w.dispatchEvent(new w.Event('touchstart'));
+  command('resume:1');
+  await tick(100);
+  assert.match(w.__heartline.diagnosticText(), /you're already using it, no refresh/);
+  assert.ok(!w.document.documentElement.classList.contains('hl-booting'));
+});
+
+test('a page refreshed while you were away isn\'t refreshed again when you come back', async () => {
+  const { w, command } = setup({ playing: false });
+  await tick(20);
+  command('resume:1200000'); // away 20 min; this page is seconds old: refreshed meanwhile
+  await tick(100);
+  assert.match(w.__heartline.diagnosticText(), /refreshed while you were away/);
+});
+
+test('the background refresh only runs while the app is out of sight and nothing is playing here', async () => {
+  const shown = setup({ playing: false });
+  Object.defineProperty(shown.w.document, 'visibilityState', { value: 'visible', configurable: true });
+  await tick(20);
+  shown.command('idle-refresh');
+  await tick(50);
+  assert.match(shown.w.__heartline.diagnosticText(), /idle refresh: the app is open, skipped/);
+
+  const away = setup({ playing: true });
+  Object.defineProperty(away.w.document, 'visibilityState', { value: 'hidden', configurable: true });
+  await away.w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(20);
+  away.command('idle-refresh');
+  await tick(50);
+  assert.match(away.w.__heartline.diagnosticText(), /idle refresh: music playing here, skipped/);
+
+  const idle = setup({ playing: false });
+  Object.defineProperty(idle.w.document, 'visibilityState', { value: 'hidden', configurable: true });
+  await tick(20);
+  idle.command('idle-refresh');
+  await tick(50);
+  assert.ok(Number(idle.w.sessionStorage.getItem('heartline.reloadedAt')) > 0, 'reloaded in the background');
 });
