@@ -2024,7 +2024,9 @@ html.hl-library-open .hl-dd-chip {
   transform: scale(0.96);
 }
 
-.hl-dd-top svg {
-  width: 22px;
-  height: 22px;
+.hl-dd-top .hl-dd-logo {
+  display: block;
+  width: auto;
+  height: 26px;
+  pointer-events: none;
 }

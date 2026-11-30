@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.32] — 2026-11-30
+### Changed
+- Shared CSS for Android's DeepDive button: it shows DeepDive's own logo (Joseph's artwork, resized). No desktop change.
+
 ## [0.3.31] — 2026-11-30
 ### Fixed
 - Shared CSS for Android's DeepDive results: the summary sits beside the cover, songs you have show Heartline's heart, and Dip / Dive line up with the artist's play button. No desktop change.
