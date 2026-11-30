@@ -366,3 +366,29 @@ test('the DeepDive screen sits above Heartline\'s Home and Library (on Home it w
   const mini = z(/html\.hl-mini-on #hl-mini \{[^}]*z-index: (\d+)/) || 40;
   assert.ok(dd < mini, 'still under the mini player');
 });
+
+test('the artist card\'s photo: from the page\'s background image, else from Spotify by id; the initial until then', async () => {
+  const page = (header) => HOME.replace('<div class="content" id="home-sections">', `<section data-testid="artist-page">${header}<h1>J. Cole</h1>
+    <div data-testid="action-bar-row"><button>Follow</button></div></section><div class="content" id="home-sections">`);
+  // Spotify paints the photo as a CSS background.
+  const a = setup({ html: page('<div data-testid="background-image" style="background-image: url(&quot;https://i.scdn.co/image/hero&quot;)"></div>'), url: `https://open.spotify.com/artist/${ARTIST.id}`, api: () => null });
+  await tick(50);
+  a.dd._ensureUi();
+  a.d.querySelector('#hl-top .hl-dd-top').click();
+  const imgA = a.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-img');
+  assert.equal(imgA.getAttribute('src'), 'https://i.scdn.co/image/hero');
+  assert.equal(a.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-initial').textContent, 'J');
+
+  // Nothing on the page: Spotify's photo by id.
+  const b = setup({
+    html: page(''),
+    url: `https://open.spotify.com/artist/${ARTIST.id}`,
+    api: (u) => (u.endsWith(`/v1/artists/${ARTIST.id}`) ? json(200, { id: ARTIST.id, name: 'J. Cole', images: [{ url: 'https://i.scdn.co/image/big' }, { url: 'https://i.scdn.co/image/mid' }] }) : null),
+  });
+  await tick(50);
+  b.dd._ensureUi();
+  b.d.querySelector('#hl-top .hl-dd-top').click();
+  await until(() => b.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-img').getAttribute('src'));
+  assert.equal(b.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-img').getAttribute('src'), 'https://i.scdn.co/image/mid');
+  assert.equal(b.calls.filter((c) => c.url.endsWith(`/v1/artists/${ARTIST.id}`))[0].auth, 'Bearer dd-token', 'on DeepDive\'s token');
+});

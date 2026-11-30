@@ -884,10 +884,8 @@
       if (searchState.error) list.append(el('p', 'hl-dd-muted', searchState.error));
       for (const a of searchState.results) {
         const row = el('div', 'hl-dd-row');
-        const img = el('img', 'hl-dd-art hl-dd-round');
-        img.alt = '';
-        if (a.image) img.src = a.image;
-        row.append(img, el('span', 'hl-dd-name', a.name));
+        // Search results already carry Spotify's photo; artists without one show their initial.
+        row.append(artistAvatar({ ...a, id: a.image ? a.id : '' }), el('span', 'hl-dd-name', a.name));
         if (forMulti) {
           const added = multi.artists.some((x) => x.id === a.id);
           const add = button(added ? 'Added' : 'Add', () => {
@@ -984,10 +982,7 @@
     s.append(el('p', 'hl-dd-muted', 'Add the artists in the order they play. Mark the one you\'re there for More, the one you barely know Less.'));
     multi.artists.forEach((a, i) => {
       const row = el('div', 'hl-dd-row');
-      const img = el('img', 'hl-dd-art hl-dd-round');
-      img.alt = '';
-      if (a.image) img.src = a.image;
-      row.append(el('span', 'hl-dd-order', String(i + 1)), img, el('span', 'hl-dd-name', a.name));
+      row.append(el('span', 'hl-dd-order', String(i + 1)), artistAvatar({ ...a, id: a.image ? a.id : '' }), el('span', 'hl-dd-name', a.name));
       const emph = button(a.emphasis === 'more' ? 'More' : a.emphasis === 'less' ? 'Less' : 'Even', () => {
         a.emphasis = a.emphasis === null ? 'more' : a.emphasis === 'more' ? 'less' : null;
         render();
@@ -1165,8 +1160,62 @@
     const nameEl = document.querySelector('[data-testid="entityTitle"] h1, [data-testid="entityTitle"], [data-testid="artist-page"] [data-testid="entity-header"] h1, [data-testid="artist-page"] h1');
     const raw = (nameEl && nameEl.textContent.trim()) || document.title.replace(/\s*\|.*$/, '').trim();
     const name = raw.replace(/^listen to\s+(.+?)\s+(songs|music)\b.*$/i, '$1').trim() || 'This artist';
-    const img = document.querySelector('[data-testid="background-image"] img, [data-testid="entity-image"] img');
-    return { id: m[1], name: name.slice(0, 120), image: img && /^https:\/\//.test(img.src) ? img.src : '' };
+    return { id: m[1], name: name.slice(0, 120), image: pageImage() };
+  }
+
+  // Spotify's artist header paints the photo as a CSS background, not an <img> (the card's photo
+  // didn't load, Joseph 0.5.24). Either is read; the card asks Spotify by id when neither works.
+  function pageImage() {
+    const img = document.querySelector('[data-testid="background-image"] img, [data-testid="entity-image"] img, [data-testid="artist-page"] img[src^="https://i.scdn.co/"]');
+    if (img && /^https:\/\//.test(img.currentSrc || img.src)) return img.currentSrc || img.src;
+    for (const elx of document.querySelectorAll('[data-testid="background-image"], [data-testid="artist-page"] [style*="background-image"]')) {
+      const m = /url\(["']?(https:\/\/[^"')]+)["']?\)/.exec(elx.style.backgroundImage || getComputedStyle(elx).backgroundImage || '');
+      if (m) return m[1];
+    }
+    return '';
+  }
+
+  /** Spotify's own photo for an artist, by id, on DeepDive's token. */
+  const photoCache = new Map();
+  function artistPhoto(id) {
+    if (!photoCache.has(id)) {
+      photoCache.set(id, api('GET', `artists/${encodeURIComponent(id)}`)
+        .then((a) => bestImage(a && a.images, true))
+        .catch(() => ''));
+    }
+    return photoCache.get(id);
+  }
+
+  /**
+   * An artist's round photo: their initial until a photo loads, then the photo. A photo that
+   * fails (or isn't known) is asked of Spotify by id, once.
+   */
+  function artistAvatar(a, cls) {
+    const box = el('span', `hl-dd-avatar ${cls || ''}`);
+    box.append(el('span', 'hl-dd-avatar-initial', (a.name || '?').trim().charAt(0).toUpperCase()));
+    const img = el('img', 'hl-dd-avatar-img');
+    img.alt = '';
+    img.hidden = true;
+    let asked = false;
+    const fromSpotify = () => {
+      if (asked || !a.id || !connected()) return;
+      asked = true;
+      artistPhoto(a.id).then((url) => {
+        if (url && url !== img.src) img.src = url;
+      });
+    };
+    img.addEventListener('load', () => {
+      img.hidden = false;
+      box.classList.add('hl-dd-avatar-loaded');
+    });
+    img.addEventListener('error', () => {
+      img.hidden = true;
+      fromSpotify();
+    });
+    box.append(img);
+    if (a.image) img.src = a.image;
+    else fromSpotify();
+    return box;
   }
 
   // Dip and Dive used to sit in a row on artist pages; now the DeepDive button offers them for
@@ -1180,9 +1229,7 @@
   /** "Kate Couriel" with Dip and Dive, at the top of DeepDive when opened from their page. */
   function artistCard(a) {
     const card = el('div', 'hl-dd-artist-card');
-    const img = el('img', 'hl-dd-art hl-dd-round hl-dd-artist-art');
-    img.alt = '';
-    if (a.image) img.src = a.image;
+    const img = artistAvatar(a, 'hl-dd-artist-art');
     const text = el('div', 'hl-dd-artist-text');
     text.append(el('span', 'hl-dd-name', a.name), el('span', 'hl-dd-sub', 'Dip: their best hour. Dive: everything you don\'t have.'));
     const choose = (kind) => {

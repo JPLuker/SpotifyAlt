@@ -2020,10 +2020,44 @@ html.hl-library-open .hl-dd-chip {
   background: var(--hl-surface-2);
 }
 
+.hl-dd-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--hl-surface-3);
+}
+
+.hl-dd-avatar-initial {
+  color: var(--hl-text-2);
+  font: 700 20px/1 var(--hl-font);
+}
+
+.hl-dd-avatar-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hl-dd-avatar-img[hidden],
+.hl-dd-avatar-loaded .hl-dd-avatar-initial {
+  display: none;
+}
+
 .hl-dd-artist-art {
-  grid-row: span 1;
   width: 64px;
   height: 64px;
+}
+
+.hl-dd-artist-art .hl-dd-avatar-initial {
+  font-size: 26px;
 }
 
 .hl-dd-artist-text {
