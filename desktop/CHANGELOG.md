@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.28] — 2026-11-30
+### Changed
+- No page-script change: Android 0.5.18 fixes a unit test's PKCE example (0.5.17's build stopped there and wasn't published).
+
 ## [0.3.27] — 2026-11-30
 ### Added
 - Shared page script update for Android: DeepDive setup in Heartline's settings (Client ID, optional Last.fm key, Connect / Disconnect, "Connected as …"). DeepDive runs on the user's own Spotify app; the keys and sign-in stay encrypted in the Android app (no desktop change).

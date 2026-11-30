@@ -19,8 +19,8 @@ android {
         applicationId = "com.jpluker.spotifyalt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "0.5.17"
+        versionCode = 44
+        versionName = "0.5.18"
         ndk { abiFilters += geckoAbi }
     }
 
