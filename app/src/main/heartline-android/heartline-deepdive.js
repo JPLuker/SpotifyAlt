@@ -219,7 +219,7 @@
   }
 
   function compactArtist(a) {
-    return a ? { id: a.id, name: String(a.name || '').slice(0, 120), image: bestImage(a.images, true) } : null;
+    return a ? { id: a.id, name: String(a.name || '').slice(0, 120), image: bestImage(a.images, true), checked: true } : null;
   }
 
   /** What a result keeps of a track: enough to show it, play it, like it. */
@@ -536,9 +536,30 @@
     setTimeout(render, 8100);
   }
 
+  /**
+   * The artist's own name and photo from Spotify, by id. A name read off the page can be wrong:
+   * Spotify's hidden heading said "Listen to J. Cole Songs", and Last.fm found no such artist
+   * (Joseph, 0.5.19). One request; on failure the page's name is kept.
+   */
+  async function checkArtist(job) {
+    const a = job.artist;
+    if (!a || a.checked) return a;
+    try {
+      const real = await api('GET', `artists/${encodeURIComponent(a.id)}`);
+      if (real && real.name) {
+        job.artist = { id: a.id, name: String(real.name).slice(0, 120), image: bestImage(real.images, true) || a.image || '', checked: true };
+        await saveJobs();
+        render();
+      }
+    } catch (err) {
+      if (err.quota || err.cancelled || err.message === 'not-connected') throw err;
+    }
+    return job.artist;
+  }
+
   // Dip: their best hour, most played first. Last.fm ranks; search makes each one playable.
   async function runDip(job) {
-    const artist = job.artist;
+    const artist = await checkArtist(job);
     progress(job, 2, 'Finding their most played songs…');
     const top = await lastfmTop(artist.name);
     if (!top) throw new Error('Dips need a Last.fm key: add one in Settings → DeepDive.');
@@ -580,7 +601,7 @@
   // Dive: the whole catalogue against Liked Songs, with DeepDive's matching (the same recording
   // on another release counts as owned).
   async function runDive(job) {
-    const artist = job.artist;
+    const artist = await checkArtist(job);
     progress(job, 2, 'Reading your Liked Songs…');
     const liked = await likedSongs((n, total) => progress(job, 2 + (n / Math.max(total, 1)) * 18, `Reading your Liked Songs… ${n} of ${total}`));
     const nameLc = artist.name.toLowerCase();
@@ -1113,10 +1134,13 @@
       if (existing) existing.remove();
       return;
     }
-    if (existing && existing.dataset.artist === m[1] && bar.contains(existing)) return;
+    // Its own row under Spotify's buttons: beside Follow, Dive ran off the screen (Joseph).
+    if (existing && existing.dataset.artist === m[1] && existing.previousElementSibling === bar) return;
     if (existing) existing.remove();
-    const nameEl = document.querySelector('[data-testid="entityTitle"] h1, [data-testid="entityTitle"], main h1');
-    const name = (nameEl && nameEl.textContent.trim()) || document.title.replace(/\s*\|.*$/, '').trim();
+    const nameEl = document.querySelector('[data-testid="entityTitle"] h1, [data-testid="entityTitle"], [data-testid="artist-page"] [data-testid="entity-header"] h1, [data-testid="artist-page"] h1');
+    const raw = (nameEl && nameEl.textContent.trim()) || document.title.replace(/\s*\|.*$/, '').trim();
+    // Spotify's labels read "Listen to <name> Songs…" in places; the job checks the name by id too.
+    const name = raw.replace(/^listen to\s+(.+?)\s+(songs|music)\b.*$/i, '$1').trim();
     if (!name) return;
     const img = document.querySelector('[data-testid="background-image"] img, [data-testid="entity-image"] img');
     const artist = { id: m[1], name: name.slice(0, 120), image: img && /^https:\/\//.test(img.src) ? img.src : '' };
@@ -1133,7 +1157,7 @@
     }, 'hl-dd-pill');
     dive.setAttribute('aria-label', `Dive: everything by ${artist.name} you don't have`);
     group.append(dip, dive);
-    bar.append(group);
+    bar.after(group);
   }
 
   // ------------------------------------------------------------ wiring

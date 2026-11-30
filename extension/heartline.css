@@ -1979,11 +1979,11 @@ html.hl-library-open .hl-dd-chip {
   display: none;
 }
 
-/* Dip and Dive beside Follow: the same outline pill. */
+/* Dip and Dive: a row of their own under the artist's buttons, the same outline pill as Follow. */
 .hl-dd-artist {
-  display: inline-flex;
+  display: flex;
   gap: 8px;
-  margin-left: 8px;
+  padding: 0 var(--hl-pad, 16px) 16px;
 }
 
 .hl-dd-pill {

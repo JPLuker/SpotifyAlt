@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.30] — 2026-11-30
+### Fixed
+- Shared CSS for Android's DeepDive: Dip and Dive get their own row under an artist's buttons (Dive ran off the screen). No desktop change.
+
 ## [0.3.29] — 2026-11-30
 ### Added
 - Shared page script hooks for Android's DeepDive (Dip, Dive, Multi-Dip in `app/src/main/heartline-android/heartline-deepdive*.js`): Back, Home, the refresh on return (skipped while a job runs), the notification's open command, playing a playlist page, and a `DeepDive:` diagnostics line. DeepDive setup is one Connect (no separate Save).

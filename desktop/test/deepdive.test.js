@@ -57,6 +57,9 @@ function setup({ api, lastfm = true, url = 'https://open.spotify.com/', html = H
     if (href.startsWith('https://api.spotify.com/') || href.startsWith('https://ws.audioscrobbler.com/')) {
       const res = api(href, init);
       if (res) return res;
+      // The artist by id (checkArtist): Spotify's own name.
+      const a = /\/v1\/artists\/([A-Za-z0-9]{22})$/.exec(href);
+      if (a) return json(200, { id: a[1], name: a[1] === ARTIST.id ? 'J. Cole' : 'Opener', images: [] });
       throw new Error(`unanswered: ${init.method || 'GET'} ${href}`);
     }
     return json(200, { data: {} });
@@ -269,8 +272,8 @@ test('artist pages get Dip and Dive beside Follow; the top bar gets DeepDive', a
   const { d, dd } = setup({ html, url: `https://open.spotify.com/artist/${ARTIST.id}`, api: () => null });
   await tick(50);
   dd._ensureUi();
-  const group = d.querySelector('[data-testid="action-bar-row"] .hl-dd-artist');
-  assert.ok(group, 'beside Follow');
+  const group = d.querySelector('[data-testid="action-bar-row"] + .hl-dd-artist');
+  assert.ok(group, 'its own row under the artist\'s buttons');
   assert.deepEqual([...group.querySelectorAll('button')].map((b) => b.textContent), ['Dip', 'Dive']);
   group.querySelectorAll('button')[1].click();
   await tick(10);
@@ -311,4 +314,33 @@ test('the notification\'s "open" shows that result', async () => {
   w.__heartline.runCommand(`deepdive-open:${job.id}`);
   assert.ok(!d.getElementById('hl-dd').hidden);
   assert.match(d.querySelector('#hl-dd .hl-dd-title').textContent, /J\. Cole Dive/);
+});
+
+test('the artist\'s name comes from Spotify by id, not the page\'s "Listen to J. Cole Songs" (Joseph, 0.5.19)', async () => {
+  const html = HOME.replace('<div class="content" id="home-sections">', `<main aria-label="Listen to J. Cole Songs | Spotify"><section data-testid="artist-page"><h1>Listen to J. Cole Songs</h1>
+    <div data-testid="action-bar-row"><button>Follow</button></div></section></main>
+    <div class="content" id="home-sections">`);
+  const urls = [];
+  const { d, dd } = setup({
+    html,
+    url: `https://open.spotify.com/artist/${ARTIST.id}`,
+    api: (u) => {
+      if (u.includes('audioscrobbler')) {
+        urls.push(u);
+        return lastfmTop(['No Role Modelz']);
+      }
+      if (u.includes('/v1/search')) return json(200, { tracks: { items: [track('No Role Modelz', 61 * 60e3)] } });
+      if (u.includes('/v1/me/library/contains')) return json(200, [false]);
+      return null;
+    },
+  });
+  await tick(50);
+  dd._ensureUi();
+  [...d.querySelectorAll('.hl-dd-artist button')].find((b) => b.textContent === 'Dip').click();
+  assert.equal(dd.jobs()[0].artist.name, 'J. Cole', 'the page\'s label cleaned up');
+  const job = await done(dd);
+  assert.equal(job.status, 'done', job.error);
+  assert.equal(job.artist.name, 'J. Cole');
+  assert.ok(job.artist.checked, 'checked by id');
+  assert.equal(new URL(urls[0]).searchParams.get('artist'), 'J. Cole');
 });
