@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.18] — 2026-11-29
+### Changed
+- Shared page script update for Android: closing the queue or devices panel no longer flashes the Now Playing view (no desktop change).
+
 ## [0.3.17] — 2026-11-29
 ### Changed
 - Shared page script update for Android: closing Spotify's queue or devices panel returns to the player (no desktop change).

@@ -633,7 +633,9 @@ test('when Spotify\'s own close turns the panel back to Now Playing view, Heartl
   // Spotify's own close: the panel goes back to the Now Playing view.
   panel.setAttribute('aria-label', 'Now playing view');
   panel.innerHTML = '<p>Now playing view</p><p>Lyrics preview</p>';
-  await tick(1400);
+  await tick(0); // the same turn: before the screen would redraw
+  assert.ok(!d.documentElement.classList.contains('hl-side-open'), 'closed at once, no flash of the lyrics');
+  await tick(100);
   assert.ok(!d.documentElement.classList.contains('hl-side-open'), 'panel closed');
   assert.ok(!d.getElementById('hl-sheet').hidden, 'Heartline\'s player shows again');
 });

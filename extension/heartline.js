@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.17';
+  const VERSION = '0.3.18';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -2543,6 +2543,10 @@
   function closePanels() {
     const root = document.documentElement;
     sideWhat = null;
+    if (sideObserver) {
+      sideObserver.disconnect();
+      sideObserver = null;
+    }
     if (hasFlag('hl-popover-open')) {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
     }
@@ -2590,9 +2594,16 @@
   let sideWhat = null;
   let sideAt = 0;
 
+  // Watched with a MutationObserver on the panel, so the switch is caught before the screen
+  // redraws (with only the half-second check, the lyrics flashed for a moment). Only a label
+  // that no longer matches counts: Spotify empties the panel for a moment when it re-renders.
+  let sideObserver = null;
+
   function watchSidePanel() {
-    if (!sideWhat || !hasFlag('hl-side-open') || Date.now() - sideAt < 800) return;
-    if (!panelShowing(sideWhat)) {
+    if (!sideWhat || !hasFlag('hl-side-open')) return;
+    const el = document.getElementById(PANEL_ID);
+    const label = el ? el.getAttribute('aria-label') || '' : '';
+    if (!el || (label && !PANEL_LABEL[sideWhat].test(label))) {
       note('panel', `${sideWhat}: Spotify closed it ("${((document.getElementById(PANEL_ID) || {}).getAttribute ? document.getElementById(PANEL_ID).getAttribute('aria-label') : 'gone') || ''}"); back to the player`);
       closePanels();
     }
@@ -2614,6 +2625,12 @@
     closePanels();
     sideWhat = PANEL_LABEL[what] ? what : null; // after closePanels(), which clears it
     sideAt = Date.now();
+    if (sideWhat && typeof MutationObserver === 'function') {
+      sideObserver = new MutationObserver(watchSidePanel);
+      sideObserver.observe(panelEl, { attributes: true, attributeFilter: ['aria-label'], childList: true, subtree: true });
+      // Spotify may swap the panel element itself; watch its parent too.
+      if (panelEl.parentElement) sideObserver.observe(panelEl.parentElement, { childList: true });
+    }
     markOnly('data-hl-side-active', [[host, '']]);
     markOnly('data-hl-panel-path', [...path, [panelEl, '']]);
     flag('hl-side-open', true);
