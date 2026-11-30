@@ -33,7 +33,7 @@ function response(status, json, headers = {}) {
   return res;
 }
 
-function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null, connectOptions = null, connectMeta = null } = {}) {
+function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'android', storage = {}, saved = true, fail = false, webApi = () => undefined, failOps = [], scripts = {}, saveKey = null, connectTrack = null, connectOptions = null, connectMeta = null, connectContext = null } = {}) {
   const dom = new JSDOM(html, { url, runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -50,7 +50,7 @@ function setup({ html = HOME, url = 'https://open.spotify.com/', platform = 'and
     }
     calls.push({ url: href, body, method: init.method });
     if (scripts[href]) return response(200, scripts[href]);
-    if ((connectTrack || connectOptions || connectMeta) && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack || A, metadata: connectMeta || {} }, options: connectOptions || {} } });
+    if ((connectTrack || connectOptions || connectMeta || connectContext) && href.includes('/connect-state/v1/')) return response(200, { player_state: { track: { uri: connectTrack || A, metadata: connectMeta || {} }, options: connectOptions || {}, ...(connectContext || {}) } });
     if (fail && !href.includes('currently-playing')) return response(500, {});
     if (href.startsWith('https://api.spotify.com/')) {
       const api = webApi(href);
@@ -672,4 +672,33 @@ test('when Spotify\'s own close turns the panel back to Now Playing view, Heartl
   await tick(100);
   assert.ok(!d.documentElement.classList.contains('hl-side-open'), 'panel closed');
   assert.ok(!d.getElementById('hl-sheet').hidden, 'Heartline\'s player shows again');
+});
+
+test('player: "Now playing" names the playlist it\'s playing from (from your Library), and opens it', async () => {
+  const { w, d } = setup({ connectContext: { context_uri: 'spotify:playlist:P3', context_metadata: {} } });
+  await signIn(w);
+  await pageLoadsLibrary(w);
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  const from = d.querySelector('#hl-sheet .hl-sheet-from');
+  assert.ok(from && !from.hidden, 'shown');
+  assert.equal(from.textContent, 'Playlist 3');
+  d.querySelector('.hl-mini-open').click();
+  from.click();
+  assert.equal(w.location.pathname, '/playlist/P3');
+  assert.ok(d.getElementById('hl-sheet').hidden, 'the player closes');
+});
+
+test('player: an album not in your Library uses Spotify\'s name; nothing known, nothing shown', async () => {
+  const album = setup({ connectContext: { context_uri: 'spotify:album:AL1', context_metadata: { context_description: 'Life\'s Going Great' } } });
+  await signIn(album.w);
+  await album.w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  assert.equal(album.d.querySelector('#hl-sheet .hl-sheet-from').textContent, 'Life\'s Going Great');
+
+  const none = setup({ connectContext: { context_uri: 'spotify:album:AL2', context_metadata: {} } });
+  await signIn(none.w);
+  await none.w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  assert.ok(none.d.querySelector('#hl-sheet .hl-sheet-from').hidden);
 });

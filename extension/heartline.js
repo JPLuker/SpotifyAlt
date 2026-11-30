@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.23';
+  const VERSION = '0.3.24';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -567,8 +567,16 @@
   // Playing or paused as the player describes it (player_state.is_playing / is_paused): used
   // when Spotify's play button can't be read.
   let playerPlaying = null;
+  // What it's playing from (a playlist, album, Liked Songs…): player_state.context_uri, with
+  // the name Spotify gives it in context_metadata when there is one.
+  let playerContext = null;
   function notePlayerState(ps) {
     if (ps && typeof ps.is_paused === 'boolean') playerPlaying = !ps.is_paused && ps.is_playing !== false;
+    if (ps && typeof ps.context_uri === 'string' && /^spotify:[a-z]+:/.test(ps.context_uri)) {
+      const md = ps.context_metadata && typeof ps.context_metadata === 'object' ? ps.context_metadata : {};
+      const name = [md.context_description, md.title].find((v) => typeof v === 'string' && v.trim());
+      playerContext = { uri: ps.context_uri, name: name ? name.trim().slice(0, 120) : '' };
+    }
   }
 
   // Spotify's own play / pause / next / previous, as it hands them to the media session (the
@@ -2194,8 +2202,23 @@
     const head = document.createElement('div');
     head.className = 'hl-sheet-head';
     const close = makeButton('', 'Close player', 'down', () => setSheetOpen(false));
-    const headText = document.createElement('span');
-    headText.textContent = 'Now playing';
+    // "Now playing", and under it what it's playing from (Joseph: "My playlist name isn't
+    // there"); tapping the name opens it.
+    const headText = document.createElement('div');
+    headText.className = 'hl-sheet-headtext';
+    const headLabel = document.createElement('span');
+    headLabel.textContent = 'Now playing';
+    parts.sheetFrom = document.createElement('button');
+    parts.sheetFrom.type = 'button';
+    parts.sheetFrom.className = 'hl-sheet-from hl-link';
+    parts.sheetFrom.hidden = true;
+    parts.sheetFrom.addEventListener('click', () => {
+      const path = parts.sheetFrom.dataset.path;
+      if (!path) return;
+      setSheetOpen(false);
+      navigate(path);
+    });
+    headText.append(headLabel, parts.sheetFrom);
     head.append(close, headText);
     parts.sheetArt = document.createElement('img');
     parts.sheetArt.className = 'hl-art hl-sheet-art';
@@ -2303,6 +2326,11 @@
     setText(p.miniTitle, st.title || 'Nothing playing');
     setText(p.miniArtist, st.artist);
     setText(p.sheetTitle, st.title || 'Nothing playing');
+    const from = playingFrom();
+    p.sheetFrom.hidden = !from;
+    setText(p.sheetFrom, from ? from.name : '');
+    if (from) p.sheetFrom.dataset.path = from.path;
+    setAttr(p.sheetFrom, 'aria-label', from ? `Playing from ${from.name}: open it` : null);
     setText(p.sheetArtist, st.artist);
     setAttr(p.sheetTitle, 'aria-label', st.title ? `${st.title}: go to the album` : null);
     setAttr(p.sheetArtist, 'aria-label', st.artist ? `${st.artist}: go to the artist` : null);
@@ -2394,6 +2422,21 @@
       if (url) return url;
     }
     return '';
+  }
+
+  /** The playlist, album… it's playing from, named: your Library first, then Spotify's name. */
+  function playingFrom() {
+    const ctx = playerContext;
+    if (!ctx) return null;
+    const path = uriToPath(ctx.uri);
+    if (!path) return null;
+    const lists = [data.library || [], ...Object.values(data.sections || {})];
+    for (const list of lists) {
+      const hit = Array.isArray(list) && list.find((e) => e && (e.uri === ctx.uri || e.path === path));
+      if (hit && hit.title) return { name: hit.title, path };
+    }
+    if (/^spotify:user:[^:]+:collection$/.test(ctx.uri)) return { name: 'Liked Songs', path };
+    return ctx.name ? { name: ctx.name, path } : null;
   }
 
   function entryFromEntity(obj) {

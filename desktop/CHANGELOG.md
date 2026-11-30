@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.24] — 2026-11-30
+### Changed
+- Shared page script update for Android: the player names the playlist or album it's playing from under "Now playing" (from your Library, else Spotify's name); tapping it opens it (no desktop change).
+
 ## [0.3.23] — 2026-11-30
 ### Changed
 - Android: opening the app after 10 minutes or more away refreshes Spotify's page so Heartline is signed in as a player before you press play (not while music plays here).

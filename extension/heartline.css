@@ -916,6 +916,26 @@ html.hl-mini-on #hl-sheet:not([hidden]) {
   text-align: center;
 }
 
+/* "Now playing", then the playlist or album it's playing from (a link). */
+.hl-sheet-headtext {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.hl-sheet-from.hl-link {
+  margin-top: 2px;
+  color: var(--hl-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.hl-sheet-from.hl-link[hidden] {
+  display: none;
+}
+
 .hl-sheet-art {
   width: 100%;
   max-width: min(100%, 50vh);
