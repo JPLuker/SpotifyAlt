@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.21';
+  const VERSION = '0.3.22';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -103,7 +103,29 @@
     if (t && (t.tagName === 'AUDIO' || t.tagName === 'VIDEO')) note('media error', t.error && t.error.code, t.error && t.error.message);
     else note('error', e.message || (t && t.tagName));
   }, true);
-  window.addEventListener('unhandledrejection', (e) => note('rejection', e.reason));
+  window.addEventListener('unhandledrejection', (e) => {
+    note('rejection', e.reason);
+    recoverPlayer(e.reason);
+  });
+
+  // "No such device": Spotify dropped this page as a player (after a night in the background on
+  // Joseph's phone) and play went to the official app. Reloading Spotify's page signs it back in
+  // as a player; at most once every 5 minutes, so it can't loop.
+  const RELOADED_KEY = 'heartline.reloadedAt';
+  function recoverPlayer(reason) {
+    const text = String((reason && reason.message) || reason || '');
+    if (!/no such device/i.test(text)) return;
+    let last = 0;
+    try {
+      last = Number(sessionStorage.getItem(RELOADED_KEY)) || 0;
+      if (Date.now() - last < 5 * 60 * 1000) return;
+      sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+    } catch (err) {
+      return; // can't remember the last reload: don't risk a loop
+    }
+    note('player', 'Spotify lost this player ("No such device"): reloading the page');
+    setTimeout(() => location.reload(), 300);
+  }
   let drmResult = 'not asked yet';
   if (navigator.requestMediaKeySystemAccess) {
     const ask = navigator.requestMediaKeySystemAccess.bind(navigator);
@@ -393,10 +415,48 @@
   // The player's state when the page starts (before anything plays): Spotify's connect-state
   // answer names the current track, so the heart is right before you press play.
   const CONNECT_STATE = /^https:\/\/[a-z0-9-]+\.spotify\.com\/connect-state\/v1\//;
+  const CONNECT_DEVICE = /\/connect-state\/v1\/devices\/([A-Za-z0-9_-]{8,80})(?:[/?]|$)/;
+
+  // Spotify Connect: which player is this page, and which one is playing. When another one is
+  // (the official app on the same phone, Joseph 2026-11-30), Heartline's play moves playback here
+  // instead of remote-controlling it.
+  const connect = { self: null, active: null, names: {} };
+  const bareId = (id) => String(id || '').replace(/^hobs_/, '');
+  const isSelf = (id) => !!id && !!connect.self && bareId(id) === bareId(connect.self);
+
+  function noteDevice(url) {
+    const m = typeof url === 'string' && CONNECT_STATE.test(url) ? CONNECT_DEVICE.exec(url) : null;
+    if (m) connect.self = m[1];
+  }
+
+  function noteCluster(cluster) {
+    if (!cluster || typeof cluster !== 'object') return;
+    if (typeof cluster.active_device_id === 'string') connect.active = cluster.active_device_id || null;
+    if (cluster.devices && typeof cluster.devices === 'object') {
+      for (const [id, d] of Object.entries(cluster.devices)) {
+        if (d && typeof d.name === 'string') connect.names[id] = d.name.slice(0, 60);
+      }
+    }
+  }
+
+  /** Another Spotify player (not this page) is the one playing. */
+  function playingElsewhere() {
+    // Only when Spotify's own device list names this page too, so its ids and ours are the same
+    // kind; otherwise every press would go through the (slower) transfer.
+    const listed = Object.keys(connect.names).some(isSelf);
+    return listed && !!connect.active && !isSelf(connect.active);
+  }
+
+  function connectText() {
+    if (!connect.self) return 'this player not registered yet';
+    if (!connect.active) return 'nothing active';
+    return isSelf(connect.active) ? 'playing here' : `playing on "${connect.names[connect.active] || 'another device'}"`;
+  }
 
   function trackFromCluster(json) {
     const ps = json && (json.player_state || (json.cluster && json.cluster.player_state));
     if (ps && ps.options && typeof ps.options === 'object') playerOptions = ps.options;
+    noteCluster(json && json.cluster ? json.cluster : json);
     notePlayerState(ps);
     if (ps && ps.track && typeof ps.track === 'object' && isTrackUri(ps.track.uri)) playerTrack = ps.track;
     const uri = json && (json.player_state || (json.cluster && json.cluster.player_state) || {}).track;
@@ -426,6 +486,7 @@
       const body = init && init.body;
       const href = url instanceof URL ? url.href : url;
       inspectOutgoing(href, headers, typeof body === 'string' ? body : null);
+      noteDevice(href);
       const result = pageFetch.apply(this, arguments);
       const op = pathfinderOp(href, typeof body === 'string' ? body : null) || (typeof href === 'string' && CONNECT_STATE.test(href) ? 'connect-state' : null);
       if (op) opsSeen.set(op, (opsSeen.get(op) || 0) + 1);
@@ -459,6 +520,7 @@
       const meta = this[META];
       if (meta) {
         inspectOutgoing(meta.url, meta.headers, typeof body === 'string' ? body : null);
+        noteDevice(meta.url);
         const op = pathfinderOp(meta.url, typeof body === 'string' ? body : null) || (CONNECT_STATE.test(meta.url) ? 'connect-state' : null);
         if (op) opsSeen.set(op, (opsSeen.get(op) || 0) + 1);
         if (op && (WATCH_OPS.has(op) || op === 'connect-state')) {
@@ -549,6 +611,7 @@
       const opts = p?.cluster?.player_state?.options;
       if (opts && typeof opts === 'object') playerOptions = opts;
       notePlayerState(p?.cluster?.player_state);
+      noteCluster(p?.cluster);
       const tr = p?.cluster?.player_state?.track;
       if (tr && typeof tr === 'object' && isTrackUri(tr.uri)) playerTrack = tr;
       const uri = p?.cluster?.player_state?.track?.uri;
@@ -711,7 +774,7 @@
   // Joseph's phone): after a 429, nothing goes out until Retry-After has passed.
   let webApiBlockedUntil = 0;
 
-  async function webApi(url, method = 'GET') {
+  async function webApi(url, method = 'GET', body = null) {
     if (!auth.headers.authorization) throw new Error('no-token');
     if (Date.now() < webApiBlockedUntil) throw new Error('webapi-http-429');
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -720,7 +783,8 @@
       const res = await pageFetch.call(window, url, {
         method,
         signal: controller ? controller.signal : undefined,
-        headers: { authorization: auth.headers.authorization },
+        headers: body ? { authorization: auth.headers.authorization, 'content-type': 'application/json' } : { authorization: auth.headers.authorization },
+        body: body ? JSON.stringify(body) : undefined,
       });
       if (res.status === 429) {
         const after = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('retry-after') : NaN);
@@ -730,6 +794,34 @@
       return res;
     } finally {
       if (timer) clearTimeout(timer);
+    }
+  }
+
+  // Moves playback to this page's player and plays (Web API "transfer playback"). The Web API
+  // names devices its own way, so this page's player is found in its device list by id, else
+  // by the name Spotify Connect gave it.
+  let movingHere = false;
+  async function playHere(reason) {
+    if (movingHere) return false;
+    movingHere = true;
+    const from = connect.names[connect.active] || 'another device';
+    try {
+      const res = await webApi('https://api.spotify.com/v1/me/player/devices');
+      const json = await res.json();
+      const list = Array.isArray(json && json.devices) ? json.devices : [];
+      const myName = connect.names[connect.self] || Object.entries(connect.names).find(([id]) => isSelf(id))?.[1];
+      const me = list.find((d) => d && isSelf(d.id)) ||
+        list.find((d) => d && !d.is_active && myName && d.name === myName);
+      if (!me) throw new Error(`this player not in the device list (${list.length} devices)`);
+      await webApi('https://api.spotify.com/v1/me/player', 'PUT', { device_ids: [me.id], play: true });
+      connect.active = connect.self;
+      note('control', `${reason}: moved playback here from "${from}"`);
+      return true;
+    } catch (err) {
+      note('control', `${reason}: couldn't move playback here from "${from}" (${err && err.message})`);
+      return false;
+    } finally {
+      movingHere = false;
     }
   }
 
@@ -1203,6 +1295,7 @@
       `Page: ${location.pathname}  width: ${window.innerWidth}px`,
       `Signed in: ${document.querySelector('[data-testid="login-button"]') ? 'no' : 'yes'}`,
       `Spotify hooks: ${hookText()}`,
+      `Connect: ${connectText()}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
       `Hearts: ${statusText()}`,
@@ -2011,6 +2104,15 @@
     // its own copy of the state, and when that drifted every tap asked for what was already
     // happening ("The play buttons are broken again", Joseph).
     const sent = action === 'toggle' ? (before ? 'pause' : 'play') : action;
+    // Another Spotify player is playing (the official app, say): play here instead of pressing
+    // its buttons by remote. Pause still pauses it: the music stops either way.
+    if (sent !== 'pause' && playingElsewhere()) {
+      playHere(sent).then((moved) => {
+        if (!moved) clickControl(selector);
+        setTimeout(renderPlayer, 800);
+      });
+      return;
+    }
     if (ANDROID && IN_APP) {
       window.postMessage({ source: 'heartline-page', type: 'media', action: sent }, window.location.origin);
     } else if (!clickControl(selector)) {
@@ -2970,6 +3072,8 @@
   async function runCommand(command) {
     switch (command) {
       case 'playpause':
+        // From the notification: same rule as Heartline's own button.
+        if (!readPlayer().playing && playingElsewhere()) return playHere('play (notification)');
         return clickControl(SEL.playPause) || pageMedia(readPlayer().playing ? 'pause' : 'play');
       case 'next':
         return clickControl(SEL.next) || pageMedia('nexttrack');

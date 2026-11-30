@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.22] — 2026-11-30
+### Changed
+- When another Spotify player is active (the official app on the same phone, say), play and next in Heartline move playback to Heartline instead of remote-controlling the other player. Pause still pauses it.
+- "No such device" (Spotify dropped this player, e.g. after a night in the background) reloads Spotify's page once to sign back in; at most once every 5 minutes.
+- Diagnostics: a `Connect:` line says where music is playing.
+
 ## [0.3.21] — 2026-11-29
 ### Changed
 - Hardening against Spotify site changes: play, pause, next and previous fall back to Spotify's own media controls when its buttons can't be found; play / pause state falls back to the player's own data; "Copy diagnostic info" lists any Spotify hooks that went missing (and logs them 20 s after start).

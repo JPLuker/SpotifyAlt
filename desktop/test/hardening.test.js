@@ -20,7 +20,7 @@ const RENAMED = `<!doctype html><html><body><div data-testid="root"><div>
   <footer><button data-testid="new-play-button" aria-label="Play">▶</button></footer>
 </div></div></body></html>`;
 
-function setup({ playing = null } = {}) {
+function setup({ playing = null, cluster = null, devices = null } = {}) {
   const dom = new JSDOM(RENAMED, { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
   const w = dom.window;
   windows.push(w);
@@ -30,10 +30,16 @@ function setup({ playing = null } = {}) {
     value: { metadata: null, playbackState: 'none', setActionHandler() {} },
     configurable: true,
   });
-  w.fetch = async (u) => {
-    const body = String(u).includes('/connect-state/v1/') && playing !== null
-      ? { player_state: { is_playing: true, is_paused: !playing, track: { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', metadata: {} } } }
-      : { data: {} };
+  const calls = [];
+  w.__calls = calls;
+  w.fetch = async (u, init = {}) => {
+    const href = String(u);
+    calls.push({ url: href, method: init.method || 'GET', body: init.body || null });
+    let body = { data: {} };
+    if (href.includes('/connect-state/v1/') && cluster) body = cluster;
+    else if (href.includes('/connect-state/v1/') && playing !== null) body = { player_state: { is_playing: true, is_paused: !playing, track: { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', metadata: {} } } };
+    else if (href === 'https://api.spotify.com/v1/me/player/devices' && devices) body = { devices };
+    else if (href === 'https://api.spotify.com/v1/me/player') body = {};
     return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body), clone() { return this; } };
   };
   w.eval(SCRIPT);
@@ -81,4 +87,59 @@ test('diagnostics list the Spotify hooks that went missing', async () => {
   assert.match(line, /next button/);
   assert.doesNotMatch(line, /missing: .*nav bar/, 'what is there is not listed');
   assert.doesNotMatch(line, /media controls/, 'Spotify\'s media controls were kept');
+});
+
+const SELF = 'hobs_0123456789abcdef0123456789abcdef';
+const PHONE_APP = {
+  active_device_id: 'phoneapp1',
+  devices: { phoneapp1: { name: 'Pixel 9' }, [SELF]: { name: 'Web Player (Firefox)' } },
+  player_state: { is_playing: true, is_paused: true, track: { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', metadata: {} } },
+};
+
+async function signedInWith(w) {
+  // The page's own requests: a pathfinder call (its token) and its player registration.
+  await w.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer test' }, body: '{}' });
+  await w.fetch(`https://gew4-spclient.spotify.com/connect-state/v1/devices/${SELF}`, { method: 'PUT', body: '{}' });
+  await tick(20);
+}
+
+test('the official app is playing: play in Heartline moves playback here instead of remote-controlling it', async () => {
+  const { w, ran, command } = setup({
+    cluster: PHONE_APP,
+    devices: [{ id: 'app-id', name: 'Pixel 9', is_active: true }, { id: 'web-id', name: 'Web Player (Firefox)', is_active: false }],
+  });
+  await signedInWith(w);
+  assert.match(w.__heartline.diagnosticText(), /Connect: playing on "Pixel 9"/);
+  command('playpause');
+  await tick(50);
+  const put = w.__calls.find((c) => c.url === 'https://api.spotify.com/v1/me/player' && c.method === 'PUT');
+  assert.ok(put, 'transfer sent');
+  assert.deepEqual(JSON.parse(put.body), { device_ids: ['web-id'], play: true });
+  assert.deepEqual(ran, [], 'the official app was not pressed by remote');
+  assert.match(w.__heartline.diagnosticText(), /moved playback here from "Pixel 9"/);
+  assert.match(w.__heartline.diagnosticText(), /Connect: playing here/);
+});
+
+test('"No such device": the page reloads once to sign back in as a player, never in a loop', async () => {
+  const { w } = setup();
+  const reject = () => {
+    const e = new w.Event('unhandledrejection');
+    e.reason = new Error('No such device.');
+    w.dispatchEvent(e);
+  };
+  reject();
+  reject();
+  await tick(20);
+  const reloads = w.__heartline.diagnosticText().split('\n').filter((l) => /reloading the page/.test(l));
+  assert.equal(reloads.length, 1);
+  assert.ok(Number(w.sessionStorage.getItem('heartline.reloadedAt')) > 0);
+});
+
+test('when Spotify\'s device list doesn\'t name this page, play stays on the normal path', async () => {
+  const { w, ran, command } = setup({ cluster: { ...PHONE_APP, devices: { phoneapp1: { name: 'Pixel 9' } } }, devices: [] });
+  await signedInWith(w);
+  command('playpause');
+  await tick(50);
+  assert.ok(!w.__calls.some((c) => c.url.startsWith('https://api.spotify.com/v1/me/player')), 'no transfer');
+  assert.deepEqual(ran, ['play'], 'the normal play path');
 });
