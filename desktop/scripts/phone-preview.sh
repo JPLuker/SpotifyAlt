@@ -27,4 +27,5 @@ shot deepdive '#deepdive'
 shot ddhub '#ddhub'
 shot ddresult '#ddresult'
 shot ddchip '#ddchip'
+shot ddartist '#ddartist'
 echo "$out"

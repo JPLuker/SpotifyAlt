@@ -121,7 +121,7 @@
     const lib = location.hash === '#library';
     const queue = location.hash === '#queue';
     const deepdive = location.hash === '#deepdive';
-    const ddView = /^#dd(hub|result|chip)$/.exec(location.hash);
+    const ddView = /^#dd(hub|result|chip|artist)$/.exec(location.hash);
     if (queue) {
       // Spotify's right panel and its Queue button, for the preview.
       document.getElementById('Desktop_LeftSidebar_Id').insertAdjacentHTML('beforebegin', '<div class="right-col"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view" style="padding:16px"><p>Now playing view</p></aside></div>');
@@ -189,6 +189,7 @@
             dd._preview({ id: 'p4', kind: 'dip', status: 'done', pct: 100, artist: { id: 'C', name: 'J. Cole', image: img }, finished: Date.now(),
               result: { tracks: [t('No Role Modelz', '2014 Forest Hills Drive', '2014'), t('Wet Dreamz', '2014 Forest Hills Drive', '2014'), t('Power Trip (feat. Miguel)', 'Born Sinner', '2013')], owned: [t('No Role Modelz').id, t('Wet Dreamz').id], totalMs: 3720000 } });
             if (ddView[1] === 'result') dd.open({ name: 'result', id: 'p4' });
+            if (ddView[1] === 'artist') dd.open({ name: 'hub', artist: { id: 'K'.repeat(22), name: 'Kate Couriel', image: img } });
           }, 300);
         });
       }

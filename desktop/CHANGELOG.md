@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.34] — 2026-11-30
+### Changed
+- Shared CSS for Android's DeepDive: no Dip / Dive row on artist pages; the DeepDive button opens with that artist's Dip and Dive at the top. No desktop change.
+
 ## [0.3.33] — 2026-11-30
 ### Fixed
 - Shared CSS for Android's DeepDive: its screen sits above Heartline's Home (on Home the button lit up and nothing showed). No desktop change.

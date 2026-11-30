@@ -265,24 +265,35 @@ test('results: Make playlist (reused by name, only what\'s missing) and Like, th
   assert.ok(d.getElementById('hl-dd').hidden, 'the screen closes for the player');
 });
 
-test('artist pages get Dip and Dive beside Follow; the top bar gets DeepDive', async () => {
+test('on an artist page, the DeepDive button offers Dip or Dive for that artist; no row on the page', async () => {
   const html = HOME.replace('<div class="content" id="home-sections">', `<div data-testid="entityTitle"><h1>J. Cole</h1></div>
     <div data-testid="action-bar-row"><button data-testid="play-button" aria-label="Play">▶</button><button>Follow</button></div>
     <div class="content" id="home-sections">`);
   const { d, dd } = setup({ html, url: `https://open.spotify.com/artist/${ARTIST.id}`, api: () => null });
   await tick(50);
   dd._ensureUi();
-  const group = d.querySelector('[data-testid="action-bar-row"] + .hl-dd-artist');
-  assert.ok(group, 'its own row under the artist\'s buttons');
-  assert.deepEqual([...group.querySelectorAll('button')].map((b) => b.textContent), ['Dip', 'Dive']);
-  group.querySelectorAll('button')[1].click();
+  assert.ok(!d.querySelector('.hl-dd-artist'), 'nothing added to Spotify\'s artist page');
+  const top = d.querySelector('#hl-top .hl-dd-top');
+  assert.ok(top, 'DeepDive in the top bar');
+  top.click();
+  const card = d.querySelector('#hl-dd .hl-dd-artist-card');
+  assert.ok(card, 'the artist on screen, at the top');
+  assert.match(card.textContent, /J\. Cole/);
+  [...card.querySelectorAll('button')].find((b) => b.textContent === 'Dive').click();
   await tick(10);
   const job = dd.jobs()[0];
   assert.equal(job.kind, 'dive');
-  assert.equal(job.artist.name, 'J. Cole');
   assert.equal(job.artist.id, ARTIST.id);
-  const top = d.querySelector('#hl-top .hl-dd-top');
-  assert.ok(top, 'DeepDive in the top bar');
+  assert.ok(d.getElementById('hl-dd').hidden, 'closes so the chip shows it running');
+});
+
+test('elsewhere the DeepDive button opens DeepDive without an artist card', async () => {
+  const { d, dd } = setup({ api: () => null });
+  await tick(50);
+  dd._ensureUi();
+  d.querySelector('#hl-top .hl-dd-top').click();
+  assert.ok(!d.getElementById('hl-dd').hidden);
+  assert.ok(!d.querySelector('#hl-dd .hl-dd-artist-card'));
 });
 
 test('Back closes the DeepDive screen; a running job skips the refresh on return', async () => {
@@ -336,7 +347,8 @@ test('the artist\'s name comes from Spotify by id, not the page\'s "Listen to J.
   });
   await tick(50);
   dd._ensureUi();
-  [...d.querySelectorAll('.hl-dd-artist button')].find((b) => b.textContent === 'Dip').click();
+  d.querySelector('#hl-top .hl-dd-top').click();
+  [...d.querySelectorAll('#hl-dd .hl-dd-artist-card button')].find((b) => b.textContent === 'Dip').click();
   assert.equal(dd.jobs()[0].artist.name, 'J. Cole', 'the page\'s label cleaned up');
   const job = await done(dd);
   assert.equal(job.status, 'done', job.error);

@@ -2007,28 +2007,50 @@ html.hl-library-open .hl-dd-chip {
   display: none;
 }
 
-/* Dip and Dive: a row of their own under the artist's buttons, the same outline pill as Follow. */
-.hl-dd-artist {
+/* The artist on screen, with Dip and Dive, at the top of DeepDive (opened from their page). */
+.hl-dd-artist-card {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  margin: 0 0 16px;
+  padding: 14px;
+  border: 1px solid var(--hl-border);
+  border-radius: 12px;
+  background: var(--hl-surface-2);
+}
+
+.hl-dd-artist-art {
+  grid-row: span 1;
+  width: 64px;
+  height: 64px;
+}
+
+.hl-dd-artist-text {
   display: flex;
-  gap: 8px;
-  margin-top: -4px;
-  padding: 0 0 16px; /* the artist page's own padding already lines it up with the play button */
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.hl-dd-pill {
-  appearance: none;
-  height: 32px;
-  padding: 0 16px;
-  border: 1px solid var(--hl-border-strong);
-  border-radius: 16px;
-  background: transparent;
-  color: var(--hl-text);
-  font: 700 14px/18px var(--hl-font);
-  cursor: pointer;
+.hl-dd-artist-text .hl-dd-name {
+  font-size: 17px;
+  line-height: 22px;
 }
 
-.hl-dd-pill:active {
-  transform: scale(0.96);
+.hl-dd-artist-text .hl-dd-sub {
+  white-space: normal;
+}
+
+.hl-dd-artist-actions {
+  grid-column: 1 / -1;
+  margin-top: 10px;
+}
+
+.hl-dd-artist-actions .hl-btn {
+  flex: 1 1 0;
+  height: 44px;
+  font-size: 15px;
 }
 
 .hl-dd-top .hl-dd-logo {

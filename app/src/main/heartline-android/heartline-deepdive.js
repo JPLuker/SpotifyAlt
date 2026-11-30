@@ -769,7 +769,7 @@
       e.preventDefault();
       e.stopPropagation();
       if (shown) close();
-      else open({ name: 'hub' });
+      else open({ name: 'hub', artist: pageArtist() });
     });
     return { screen, chip, topBtn };
   }
@@ -963,6 +963,7 @@
       s.append(el('p', 'hl-dd-muted', 'Connect DeepDive in Settings to start Dips and Dives.'), button('Open Settings', () => HL.openSettings(), 'hl-btn hl-btn-primary'));
       return;
     }
+    if (view.artist) s.append(artistCard(view.artist));
     s.append(artistSearch(false));
     const mcard = button('', () => open({ name: 'multi' }), 'hl-dd-card');
     mcard.append(el('span', 'hl-dd-name', 'Multi-Dip'), el('span', 'hl-dd-sub', 'Everyone on the bill, in the order they play'));
@@ -1144,7 +1145,7 @@
 
   function startArtist(kind, artist) {
     if (kind !== 'dive' && !HL.state().lastfm) {
-      open({ name: 'hub' });
+      open({ name: 'hub', artist: view.artist || null });
       ui.screen.prepend(el('p', 'hl-dd-warn', 'Dips need a Last.fm key: add one in Settings → DeepDive.'));
       return null;
     }
@@ -1154,38 +1155,49 @@
   }
 
   // Dip and Dive beside Follow on artist pages.
-  function artistButtons() {
+  /**
+   * The artist whose page is open, or null. The name read off the page is a placeholder: each
+   * job checks it by id (Spotify's hidden "Listen to J. Cole Songs" label fooled 0.5.19).
+   */
+  function pageArtist() {
     const m = /^\/artist\/([A-Za-z0-9]{22})/.exec(location.pathname);
-    const bar = m && document.querySelector('[data-testid="action-bar-row"]');
-    const existing = document.querySelector('.hl-dd-artist');
-    if (!m || !bar || !connected()) {
-      if (existing) existing.remove();
-      return;
-    }
-    // Its own row under Spotify's buttons: beside Follow, Dive ran off the screen (Joseph).
-    if (existing && existing.dataset.artist === m[1] && existing.previousElementSibling === bar) return;
-    if (existing) existing.remove();
+    if (!m) return null;
     const nameEl = document.querySelector('[data-testid="entityTitle"] h1, [data-testid="entityTitle"], [data-testid="artist-page"] [data-testid="entity-header"] h1, [data-testid="artist-page"] h1');
     const raw = (nameEl && nameEl.textContent.trim()) || document.title.replace(/\s*\|.*$/, '').trim();
-    // Spotify's labels read "Listen to <name> Songs…" in places; the job checks the name by id too.
-    const name = raw.replace(/^listen to\s+(.+?)\s+(songs|music)\b.*$/i, '$1').trim();
-    if (!name) return;
+    const name = raw.replace(/^listen to\s+(.+?)\s+(songs|music)\b.*$/i, '$1').trim() || 'This artist';
     const img = document.querySelector('[data-testid="background-image"] img, [data-testid="entity-image"] img');
-    const artist = { id: m[1], name: name.slice(0, 120), image: img && /^https:\/\//.test(img.src) ? img.src : '' };
-    const group = el('span', 'hl-dd-artist');
-    group.dataset.artist = m[1];
-    const dip = button('Dip', () => {
-      const job = startArtist('dip', artist);
-      if (job) render();
-    }, 'hl-dd-pill');
-    dip.setAttribute('aria-label', `Dip: ${artist.name}'s best hour`);
-    const dive = button('Dive', () => {
-      const job = startArtist('dive', artist);
-      if (job) render();
-    }, 'hl-dd-pill');
-    dive.setAttribute('aria-label', `Dive: everything by ${artist.name} you don't have`);
-    group.append(dip, dive);
-    bar.after(group);
+    return { id: m[1], name: name.slice(0, 120), image: img && /^https:\/\//.test(img.src) ? img.src : '' };
+  }
+
+  // Dip and Dive used to sit in a row on artist pages; now the DeepDive button offers them for
+  // the artist on screen (Joseph: "when you press the DeepDive button on an artist page it lets
+  // you do dip or dive"). Clear out a row left by an older version.
+  function artistButtons() {
+    const old = document.querySelector('.hl-dd-artist');
+    if (old) old.remove();
+  }
+
+  /** "Kate Couriel" with Dip and Dive, at the top of DeepDive when opened from their page. */
+  function artistCard(a) {
+    const card = el('div', 'hl-dd-artist-card');
+    const img = el('img', 'hl-dd-art hl-dd-round hl-dd-artist-art');
+    img.alt = '';
+    if (a.image) img.src = a.image;
+    const text = el('div', 'hl-dd-artist-text');
+    text.append(el('span', 'hl-dd-name', a.name), el('span', 'hl-dd-sub', 'Dip: their best hour. Dive: everything you don\'t have.'));
+    const choose = (kind) => {
+      const job = startArtist(kind, a);
+      // Running: back to the page, with the chip above the player.
+      if (job) close();
+    };
+    const dip = button('Dip', () => choose('dip'), 'hl-btn hl-btn-primary');
+    dip.setAttribute('aria-label', `Dip: ${a.name}'s best hour`);
+    const dive = button('Dive', () => choose('dive'), 'hl-btn');
+    dive.setAttribute('aria-label', `Dive: everything by ${a.name} you don't have`);
+    const actions = el('div', 'hl-actions hl-dd-artist-actions');
+    actions.append(dip, dive);
+    card.append(img, text, actions);
+    return card;
   }
 
   // ------------------------------------------------------------ wiring
