@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.25] — 2026-11-30
+### Changed
+- Shared page script update for Android: the top bar's Home and search match Library and Settings (48 px circles, same distance from the edge, same gap, measured on the page); diagnostics show a `Top bar:` line (no desktop change).
+
 ## [0.3.24] — 2026-11-30
 ### Changed
 - Shared page script update for Android: the player names the playlist or album it's playing from under "Now playing" (from your Library, else Spotify's name); tapping it opens it (no desktop change).

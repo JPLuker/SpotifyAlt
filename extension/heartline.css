@@ -1086,6 +1086,21 @@ html.hl-screens #global-nav-bar {
   padding-right: 124px !important;
 }
 
+/* Spotify's Home button matches Library and Settings: a 48 px circle. Its place and the gap to
+   search are measured to mirror the right pair (alignTopBar). */
+html.hl-screens #global-nav-bar [data-testid='home-button'] {
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  background: var(--hl-surface-2) !important;
+  margin-left: var(--hl-nav-shift, 0px) !important;
+  margin-right: var(--hl-nav-gap, 0px) !important;
+  flex-shrink: 0 !important;
+}
+
 #hl-top,
 .hl-screen,
 #hl-side-bar {

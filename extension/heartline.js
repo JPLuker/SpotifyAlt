@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.24';
+  const VERSION = '0.3.25';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1322,6 +1322,7 @@
       `Signed in: ${document.querySelector('[data-testid="login-button"]') ? 'no' : 'yes'}`,
       `Spotify hooks: ${hookText()}`,
       `Connect: ${connectText()}`,
+      `Top bar: ${topBarText()}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
       `Hearts: ${statusText()}`,
@@ -1733,6 +1734,7 @@
       }
       const nav = shell.querySelector(':scope > [data-hl-slot="nav"]');
       const bar = shell.querySelector(':scope > [data-hl-slot="bar"]');
+      if (nav) alignTopBar(nav);
       const navH = `${nav ? Math.ceil(nav.getBoundingClientRect().bottom) : 0}px`;
       if (root.style.getPropertyValue('--hl-nav-h') !== navH) root.style.setProperty('--hl-nav-h', navH);
       if (!hasFlag('hl-mini-on')) {
@@ -2743,6 +2745,47 @@
       list.append(placeholders(6, 'hl-row-item'));
     }
     el.append(list);
+  }
+
+  // The top bar's left pair (Spotify's Home and search) mirrors the right pair (Library,
+  // Settings): same distance from the edge, same gap. Measured, since Spotify's own padding
+  // around them isn't ours to know (Joseph: "Top left buttons look off").
+  function alignTopBar(nav) {
+    const root = document.documentElement;
+    const home = nav.querySelector('[data-testid="home-button"]');
+    const top = document.getElementById('hl-top');
+    if (!hasFlag('hl-screens') || !home || !top || !top.isConnected) return;
+    const buttons = top.querySelectorAll('.hl-top-btn');
+    if (buttons.length < 2) return;
+    const right = buttons[buttons.length - 1].getBoundingClientRect();
+    const before = buttons[buttons.length - 2].getBoundingClientRect();
+    if (!right.width) return;
+    const edge = Math.round(window.innerWidth - right.right);
+    const gap = Math.round(right.left - before.right);
+    const h = home.getBoundingClientRect();
+    if (!h.width) return;
+    const px = (name) => parseFloat(root.style.getPropertyValue(name)) || 0;
+    const shift = Math.round(px('--hl-nav-shift') + (edge - h.left));
+    if (Math.abs(edge - h.left) > 1) root.style.setProperty('--hl-nav-shift', `${shift}px`);
+    const search = home.nextElementSibling;
+    const s = search ? search.getBoundingClientRect() : null;
+    if (s && s.width) {
+      const fix = Math.round(px('--hl-nav-gap') + (gap - (s.left - h.right)));
+      if (Math.abs(gap - (s.left - h.right)) > 1) root.style.setProperty('--hl-nav-gap', `${fix}px`);
+    }
+  }
+
+  /** Left pair vs right pair: distance from the edge and the gap, in px. */
+  function topBarText() {
+    const home = document.querySelector('#global-nav-bar [data-testid="home-button"]');
+    const btns = document.querySelectorAll('#hl-top .hl-top-btn');
+    if (!home || btns.length < 2) return 'not shown';
+    const h = home.getBoundingClientRect();
+    const s = home.nextElementSibling ? home.nextElementSibling.getBoundingClientRect() : null;
+    const r = btns[btns.length - 1].getBoundingClientRect();
+    const b = btns[btns.length - 2].getBoundingClientRect();
+    return `left edge ${Math.round(h.left)} gap ${s ? Math.round(s.left - h.right) : '?'} size ${Math.round(h.width)}/${s ? Math.round(s.width) : '?'}; ` +
+      `right edge ${Math.round(window.innerWidth - r.right)} gap ${Math.round(r.left - b.right)} size ${Math.round(r.width)}`;
   }
 
   function buildScreens() {
