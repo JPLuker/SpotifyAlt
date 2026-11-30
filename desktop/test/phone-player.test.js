@@ -129,6 +129,29 @@ const SETTINGS_PAGE = `<!doctype html><html><body><div data-testid="root"><div>
   </div></div></div>
 </div></div></body></html>`;
 
+const SETTINGS_WITH_AD = `<!doctype html><html><body><div data-testid="root"><div>
+  <div id="global-nav-bar"><button data-testid="home-button">H</button></div>
+  <div id="main-view"><div class="scroll"><div class="page">
+    <h1>Settings</h1>
+    <div class="group"><h2>Audio quality</h2><label>Normalize volume <input type="checkbox" role="switch"></label></div>
+    <div class="group eq-section">
+      <div class="eq"><span>+12dB</span><input type="range" disabled><span>-12dB</span><span>60Hz</span><span>15KHz</span></div>
+      <div class="card"><h2>Fine-tune your sound with the Linux app</h2><p>Improve streaming quality, adjust the equalizer.</p><button>Download the free app</button></div>
+    </div>
+    <div class="group"><h2>Listening activity and insights</h2><label>Share <input type="checkbox" role="switch"></label></div>
+  </div></div></div>
+</div></div></body></html>`;
+
+test('Settings: Spotify\'s desktop-app ad (shown because the app says it\'s Linux) goes, the settings stay', async () => {
+  const { d } = setup({ html: SETTINGS_WITH_AD, url: 'https://open.spotify.com/preferences' });
+  await tick();
+  const marked = [...d.querySelectorAll('[data-hl-bloat="app-ad"]')];
+  assert.equal(marked.length, 1);
+  assert.ok(marked[0].classList.contains('eq-section'), `marked ${marked[0].className}`);
+  assert.equal(d.querySelectorAll('[role="switch"]').length, 2);
+  for (const sw of d.querySelectorAll('[role="switch"]')) assert.ok(!sw.closest('[data-hl-bloat]'), 'settings stay');
+});
+
 test('Settings page (no shelves): only the footer goes, not the page', async () => {
   const { d } = setup({ html: SETTINGS_PAGE, url: 'https://open.spotify.com/preferences' });
   await tick();

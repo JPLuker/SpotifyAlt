@@ -1429,7 +1429,7 @@ html.hl-phone .hl-panel {
   display: none !important;
 }
 
-/* Website leftovers: the site footer; on a phone, Home's filter chips (see markBloat). */
+/* Website leftovers: the site footer, Spotify's desktop-app ad in Settings; on a phone, Home's filter chips (see markBloat). */
 [data-hl-bloat] {
   display: none !important;
 }

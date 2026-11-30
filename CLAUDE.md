@@ -72,4 +72,4 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **Android signing:** Joseph's release key is in the repo's secrets (set up 2026-11-29 with `app/scripts/setup-signing.sh`). CI's `SpotifyAlt-<v>-Android-arm64.apk` is signed with it and installs over the last one; the `-debug.apk` beside it uses CI's throwaway key. The `qa` build type (release settings, debug key) exists only for the emulator test.
 
 ## Waiting on Joseph
-A phone test of 0.5.9 (play / pause in the mini player and the sheet; loading screen centred from the start) with **Copy diagnostic info** if anything's off (issue #6), and what "acts like a Linux computer" in settings means (issue #6). Icons are done: Joseph's logo, `art/` (issue #3).
+A phone test of 0.5.10 (the "…with the Linux app" ad is gone from Settings; play / pause; loading screen centred) with **Copy diagnostic info** if anything's off (issue #6). Next up: hardening against Spotify site changes (Joseph, 2026-11-29: "Fix the Linux thing first, then harden the build"). Icons are done: Joseph's logo, `art/` (issue #3).

@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.19';
+  const VERSION = '0.3.20';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1484,12 +1484,38 @@
     return box;
   }
 
+  // Spotify's ad for its desktop app ("Fine-tune your sound with the Linux app", with a dummy
+  // equalizer) in Settings. It shows because the app tells Spotify it's a Linux computer, which
+  // playback needs (Joseph: "acts like a Linux computer"). Found from its button, then the
+  // biggest box around it that holds no settings you can change and no other section.
+  const APP_AD_BUTTON = /^(download|get) the (free )?app$/i;
+  const APP_AD_STOP = '[role="switch"], select, input:not([type="range"]), textarea, [data-testid="tracklist-row"], [data-hl-shelf], h1, main';
+  const HEADINGS = 'h2, h3, h4, [role="heading"]';
+
+  function appAdBoxes(main) {
+    const boxes = [];
+    for (const button of main.querySelectorAll('a, button')) {
+      if (!APP_AD_BUTTON.test(textOf(button))) continue;
+      let el = button;
+      for (;;) {
+        const up = el.parentElement;
+        if (!up || up === main || up.querySelector(APP_AD_STOP)) break;
+        const others = [...up.querySelectorAll(HEADINGS)].filter((h) => !el.contains(h));
+        if (others.length > 1 || textOf(up).length > 600) break;
+        el = up;
+      }
+      if (el !== button && !boxes.some((b) => b.contains(el))) boxes.push(el);
+    }
+    return boxes;
+  }
+
   function markBloat() {
     const main = document.getElementById('main-view');
     if (!main) return;
     const marks = [];
     const footer = footerBox(main);
     if (footer) marks.push([footer, 'footer']);
+    if (ANDROID || settings.hideUpsell) for (const box of appAdBoxes(main)) marks.push([box, 'app-ad']);
     if (ANDROID && !settings.homeFilters) {
       const filters = filterBox(main);
       if (filters) marks.push([filters, 'filters']);

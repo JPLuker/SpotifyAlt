@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.20] — 2026-11-29
+### Changed
+- Spotify's desktop-app ad in Settings ("Fine-tune your sound with the Linux app") is hidden in the Android app, and anywhere "Hide Premium and app download buttons" is on.
+
 ## [0.3.19] — 2026-11-29
 ### Changed
 - Shared page script update for Android: play / pause asks for the right one from Spotify's button (with Spotify's button as a fallback), and the loading screen starts centred (no desktop change).
