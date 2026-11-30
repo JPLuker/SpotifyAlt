@@ -121,6 +121,7 @@
     const lib = location.hash === '#library';
     const queue = location.hash === '#queue';
     const deepdive = location.hash === '#deepdive';
+    const ddView = /^#dd(hub|result|chip)$/.exec(location.hash);
     if (queue) {
       // Spotify's right panel and its Queue button, for the preview.
       document.getElementById('Desktop_LeftSidebar_Id').insertAdjacentHTML('beforebegin', '<div class="right-col"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view" style="padding:16px"><p>Now playing view</p></aside></div>');
@@ -170,6 +171,25 @@
     s.onload = () => {
       window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 } }) });
       if (lib) setTimeout(() => document.querySelector('#hl-top [data-top="library"]').click(), 500);
+      // DeepDive's screen (connected), with jobs: the Android-only scripts, loaded after heartline.js.
+      if (ddView) {
+        const base = new URL('../../../app/src/main/heartline-android/', location.href).href;
+        const load = (name) => new Promise((r) => { const x = document.createElement('script'); x.src = base + name; x.onload = r; document.head.append(x); });
+        load('heartline-deepdive-matching.js').then(() => load('heartline-deepdive.js')).then(() => {
+          window.postMessage({ source: 'heartline-app', type: 'deepdive-state', state: { clientId: true, lastfm: true, connected: true, user: 'Joseph', status: '', busy: false } }, location.origin);
+          setTimeout(() => {
+            const dd = window.__hlDeepDive;
+            const img = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 10 10%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23a34%22/%3E%3C/svg%3E';
+            const t = (name, album, year) => ({ id: name.replace(/\W/g, '').padEnd(22, 'x').slice(0, 22), name, artists: ['J. Cole'], album, year, image: img, duration_ms: 230000 });
+            dd._preview({ id: 'p1', kind: 'dive', status: 'done', pct: 100, artist: { id: 'A', name: 'J. Cole', image: img }, finished: Date.now(),
+              result: { tracks: [t('Love Yourz', '2014 Forest Hills Drive', '2014'), t('Lost Ones', 'Cole World', '2011'), t('Villematic', 'Friday Night Lights', '2010'), t('Blow Up', 'Friday Night Lights', '2010')], checked: 312, releases: 41, alreadyLiked: 58, duplicates: 6, totalMs: 920000 } });
+            dd._preview({ id: 'p2', kind: 'dip', status: 'running', pct: 40, text: 'Finding their most played songs… 7 songs so far', artist: { id: 'B', name: 'blink-182', image: img } });
+            dd._preview({ id: 'p3', kind: 'multi', status: 'queued', pct: 0, artists: [{ name: 'Winona Fighter' }, { name: 'DURRY' }] });
+            if (ddView[1] === 'hub') dd.open({ name: 'hub' });
+            if (ddView[1] === 'result') dd.open({ name: 'result', id: 'p1' });
+          }, 300);
+        });
+      }
       // Settings, scrolled to DeepDive's setup (not connected yet).
       if (deepdive) setTimeout(() => {
         document.querySelector('#hl-top [data-top="settings"]').click();

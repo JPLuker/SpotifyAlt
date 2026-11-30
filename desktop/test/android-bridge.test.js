@@ -123,10 +123,13 @@ test('DeepDive: only its own actions and fields reach the app; status and tokens
   fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'set', clientId: 'a'.repeat(32), lastfm: 'b'.repeat(32), extra: 'dropped' });
   fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'connect' });
   fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'token', id: 't1' });
+  fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'notify', title: 'J. Cole Dive', text: '41 songs', job: 'j1' });
   fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'export-refresh-token' });
   await tick();
   const sent = ports[0].sent.filter((m) => m.type === 'deepdive');
-  assert.deepEqual(sent.map((m) => m.action), ['set', 'connect', 'token']);
+  assert.deepEqual(sent.map((m) => m.action), ['set', 'connect', 'token', 'notify']);
+  assert.equal(sent[3].title, 'J. Cole Dive');
+  assert.equal(sent[3].job, 'j1');
   assert.equal(sent[0].clientId, 'a'.repeat(32));
   assert.equal(sent[0].extra, undefined);
   const got = [];
@@ -134,10 +137,11 @@ test('DeepDive: only its own actions and fields reach the app; status and tokens
     if (e.data && e.data.source === 'heartline-app' && /^deepdive/.test(e.data.type)) got.push(e.data);
   });
   ports[0].msgListeners.forEach((fn) => fn({ type: 'deepdive-state', state: { connected: true, user: 'Joseph' } }));
-  ports[0].msgListeners.forEach((fn) => fn({ type: 'deepdive-token', id: 't1', token: 'tok', expiresAt: 123 }));
+  ports[0].msgListeners.forEach((fn) => fn({ type: 'deepdive-token', id: 't1', token: 'tok', expiresAt: 123, lastfm: 'k' }));
   await tick();
   assert.equal(got[0].type, 'deepdive-state');
   assert.equal(got[0].state.user, 'Joseph');
   assert.equal(got[1].token, 'tok');
   assert.equal(got[1].id, 't1');
+  assert.equal(got[1].lastfm, 'k');
 });

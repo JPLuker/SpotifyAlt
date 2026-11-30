@@ -1139,6 +1139,11 @@ html.hl-screens #global-nav-bar {
   padding-right: 124px !important;
 }
 
+/* DeepDive's button joins Library and Settings once it's connected. */
+html.hl-screens:has(#hl-top .hl-dd-top) #global-nav-bar {
+  padding-right: 176px !important;
+}
+
 /* Spotify's Home button matches Library and Settings: a 48 px circle. Its place and the gap to
    search are measured to mirror the right pair (alignTopBar). */
 html.hl-screens #global-nav-bar [data-testid='home-button'] {
@@ -1636,4 +1641,368 @@ html.hl-popover-open #hl-mini,
 html.hl-popover-open #hl-home,
 html.hl-popover-open #hl-library {
   visibility: hidden !important;
+}
+
+/* ---------------------------------------------------------------- DeepDive (Android)
+   heartline-deepdive.js: the DeepDive screen (an .hl-screen like Library), the progress chip
+   under the top bar, and Dip / Dive beside Follow on artist pages. Heartline's look. */
+
+.hl-dd-step {
+  margin: 0 0 4px;
+  padding: 12px;
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+  background: var(--hl-surface-2);
+  color: var(--hl-text-2);
+  font: 400 13px/20px var(--hl-font);
+}
+
+.hl-dd-step p {
+  margin: 0;
+}
+
+.hl-dd-step code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hl-canvas);
+  color: var(--hl-text);
+  font: 400 12px/18px var(--hl-font-mono);
+  user-select: all;
+}
+
+.hl-dd-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  margin: 0 0 8px;
+}
+
+.hl-dd-title {
+  margin: 0;
+  overflow: hidden;
+  font: 700 22px/28px var(--hl-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-dd-back svg,
+.hl-dd-x svg {
+  width: 22px;
+  height: 22px;
+}
+
+.hl-dd-back {
+  margin-left: -10px;
+}
+
+.hl-dd-input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--hl-border);
+  border-radius: 24px;
+  background: var(--hl-surface-2);
+  color: var(--hl-text);
+  font: 400 15px/20px var(--hl-font);
+}
+
+.hl-dd-input:focus-visible {
+  outline: 2px solid var(--hl-focus);
+  outline-offset: 2px;
+}
+
+.hl-dd-list {
+  margin: 4px 0 12px;
+}
+
+.hl-dd-row,
+.hl-dd-track {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 4px 0;
+}
+
+.hl-dd-row .hl-btn {
+  flex: 0 0 auto;
+  height: 36px;
+}
+
+.hl-dd-art {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+  background: var(--hl-surface-2);
+  object-fit: cover;
+}
+
+.hl-dd-round {
+  border-radius: 50%;
+}
+
+.hl-dd-name {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hl-text);
+  font: 600 15px/20px var(--hl-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-dd-sub {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hl-text-2);
+  font: 400 13px/18px var(--hl-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-dd-order {
+  flex: 0 0 20px;
+  color: var(--hl-text-3);
+  font: 600 14px/20px var(--hl-font);
+  text-align: center;
+}
+
+.hl-dd-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 4px 0 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--hl-border);
+  border-radius: 12px;
+  background: var(--hl-surface-2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hl-dd-subhead {
+  margin: 16px 0 4px;
+  color: var(--hl-text-2);
+  font: 600 13px/18px var(--hl-font);
+}
+
+.hl-dd-job {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--hl-border);
+}
+
+.hl-dd-job-main {
+  appearance: none;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  min-height: 48px;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hl-dd-job-failed .hl-dd-sub {
+  white-space: normal;
+}
+
+.hl-dd-bar,
+.hl-dd-chip-bar {
+  display: block;
+  overflow: hidden;
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--hl-surface-3);
+}
+
+.hl-dd-bar-fill,
+.hl-dd-chip-fill {
+  display: block;
+  height: 100%;
+  background: var(--hl-accent);
+  transition: width 0.3s ease;
+}
+
+.hl-dd-muted {
+  margin: 8px 0;
+  color: var(--hl-text-2);
+  font: 400 14px/20px var(--hl-font);
+}
+
+.hl-dd-warn {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hl-surface-2);
+  color: var(--hl-text);
+  font: 500 14px/20px var(--hl-font);
+}
+
+.hl-dd-seg {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.hl-dd-seg .hl-btn {
+  flex: 1 1 0;
+  height: 40px;
+}
+
+.hl-dd-seg .hl-btn[aria-pressed='true'] {
+  border-color: var(--hl-accent);
+  background: var(--hl-accent);
+  color: var(--hl-on-accent);
+}
+
+.hl-dd-go {
+  width: 100%;
+  height: 48px;
+}
+
+.hl-dd-go:disabled,
+.hl-dd .hl-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hl-dd-hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin: 0 0 12px;
+}
+
+.hl-dd-hero-art {
+  flex: 0 0 auto;
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  background: var(--hl-surface-2);
+  object-fit: cover;
+  box-shadow: var(--hl-shadow-2);
+}
+
+.hl-dd-hero-meta .hl-dd-sub {
+  white-space: normal;
+}
+
+.hl-dd-actions .hl-btn {
+  height: 40px;
+}
+
+.hl-dd-track {
+  cursor: pointer;
+}
+
+.hl-dd-track-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hl-dd-check {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--hl-accent);
+}
+
+.hl-dd-owned {
+  flex: 0 0 auto;
+  color: var(--hl-text-2);
+}
+
+/* The chip: what's running, just above the mini player; tap for the DeepDive screen. */
+.hl-dd-chip {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  z-index: 45;
+  bottom: 16px;
+  left: 50%;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 14px 6px;
+  border: 1px solid var(--hl-border);
+  border-radius: 18px;
+  background: var(--hl-surface-3);
+  color: var(--hl-text);
+  font: 500 13px/18px var(--hl-font);
+  box-shadow: var(--hl-shadow-2);
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.hl-dd-chip[hidden] {
+  display: none;
+}
+
+.hl-dd-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hl-dd-chip-bar {
+  margin-top: 4px;
+}
+
+/* Above the mini player, not over the page's first heading. */
+html.hl-mini-on .hl-dd-chip {
+  bottom: 96px;
+}
+
+html.hl-sheet-open .hl-dd-chip,
+html.hl-side-open .hl-dd-chip,
+html.hl-library-open .hl-dd-chip {
+  display: none;
+}
+
+/* Dip and Dive beside Follow: the same outline pill. */
+.hl-dd-artist {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: 8px;
+}
+
+.hl-dd-pill {
+  appearance: none;
+  height: 32px;
+  padding: 0 16px;
+  border: 1px solid var(--hl-border-strong);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--hl-text);
+  font: 700 14px/18px var(--hl-font);
+  cursor: pointer;
+}
+
+.hl-dd-pill:active {
+  transform: scale(0.96);
+}
+
+.hl-dd-top svg {
+  width: 22px;
+  height: 22px;
 }

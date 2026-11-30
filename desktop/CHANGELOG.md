@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.29] — 2026-11-30
+### Added
+- Shared page script hooks for Android's DeepDive (Dip, Dive, Multi-Dip in `app/src/main/heartline-android/heartline-deepdive*.js`): Back, Home, the refresh on return (skipped while a job runs), the notification's open command, playing a playlist page, and a `DeepDive:` diagnostics line. DeepDive setup is one Connect (no separate Save).
+### Fixed
+- The launch loading screen's phone-width check no longer depends on `screen.width` matching exactly.
+
 ## [0.3.28] — 2026-11-30
 ### Changed
 - No page-script change: Android 0.5.18 fixes a unit test's PKCE example (0.5.17's build stopped there and wasn't published).

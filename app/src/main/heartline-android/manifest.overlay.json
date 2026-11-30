@@ -4,7 +4,7 @@
   "content_scripts": [
     {
       "matches": ["https://open.spotify.com/*"],
-      "js": ["android-flag.js", "heartline.js"],
+      "js": ["android-flag.js", "heartline.js", "heartline-deepdive-matching.js", "heartline-deepdive.js"],
       "world": "MAIN",
       "run_at": "document_start",
       "all_frames": false

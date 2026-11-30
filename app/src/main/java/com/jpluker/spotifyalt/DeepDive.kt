@@ -41,7 +41,19 @@ object DeepDive {
     fun handle(c: Context, req: JSONObject, activity: Activity?) {
         when (req.optString("action")) {
             "set" -> set(c, req)
-            "connect" -> connect(c, activity)
+            // One button (Joseph: "save and connect shouldn't be separate things"): whatever was
+            // typed is saved first, then sign-in starts, unless the Client ID typed is wrong.
+            "connect" -> {
+                val typed = req.optString("clientId")
+                if (typed.isNotBlank() && DeepDiveAuth.cleanClientId(typed) == null) {
+                    status = "That isn't a Client ID: it's 32 letters and numbers, on your app's page on Spotify's dashboard."
+                    publish(c)
+                } else {
+                    if (req.has("clientId") || req.has("lastfm")) set(c, req)
+                    connect(c, activity)
+                }
+            }
+            "notify" -> notifyDone(c, req.optString("title").take(80), req.optString("text").take(160), req.optString("job").take(40))
             "disconnect" -> disconnect(c)
             "token" -> token(c, req.optString("id").take(40))
             else -> publish(c)
@@ -182,7 +194,10 @@ object DeepDive {
                 val now = System.currentTimeMillis()
                 var token = access
                 if (token == null || now > accessExpiresAt - 60_000L) token = refresh(c)
-                if (token != null) reply.put("token", token).put("expiresAt", accessExpiresAt)
+                if (token != null) {
+                    reply.put("token", token).put("expiresAt", accessExpiresAt)
+                    reply.put("lastfm", store(c).get("lastfm") ?: "")
+                }
                 else reply.put("error", if (store(c).get("refresh") == null) "not-connected" else "refresh-failed")
             } catch (e: Exception) {
                 reply.put("error", "network")
@@ -247,6 +262,41 @@ object DeepDive {
             "Add ${DeepDiveAuth.REDIRECT_URI} to your app's Redirect URIs on Spotify's dashboard, then Connect again."
         body.contains("invalid_grant") -> "That sign-in expired. Connect again."
         else -> "Spotify didn't finish the sign-in. Try Connect again."
+    }
+
+    const val ACTION_OPEN = "com.jpluker.spotifyalt.DEEPDIVE_OPEN"
+    const val EXTRA_JOB = "job"
+    private const val CHANNEL = "deepdive"
+
+    /** "J. Cole: 41 songs you don't have", when a job finishes while you're away from the app. */
+    private fun notifyDone(c: Context, title: String, text: String, job: String) {
+        if (title.isBlank()) return
+        val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(CHANNEL, "DeepDive", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = "When a Dip or Dive is ready" }
+            )
+        }
+        val open = Intent(c, MainActivity::class.java).setAction(ACTION_OPEN)
+            .putExtra(EXTRA_JOB, job.filter { it.isLetterOrDigit() || it == '-' || it == '_' })
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pi = android.app.PendingIntent.getActivity(
+            c, job.hashCode(), open,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_heartline)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        try {
+            androidx.core.app.NotificationManagerCompat.from(c).notify(job.hashCode(), n)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "DeepDive notification not allowed")
+        }
     }
 
     fun publish(c: Context) {

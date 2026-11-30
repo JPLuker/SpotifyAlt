@@ -241,6 +241,7 @@ object PlayerSession {
             command == "play" || command == "pause" || command == "toggle" -> sendToPage("playpause")
             command == "next" || command == "previous" || command == "like" || command == "open-settings" ->
                 sendToPage(command)
+            command.matches(Regex("^deepdive-open:[A-Za-z0-9_-]{1,40}$")) -> sendToPage(command)
             else -> Log.w(TAG, "Unknown command: $command")
         }
     }
@@ -402,7 +403,10 @@ object PlayerSession {
                     update { PlayerState.fromExtension(s, it) }
                     if (state.playing) startMediaService()
                 }
-                "hello" -> Log.i(TAG, "Heartline connected")
+                "hello" -> {
+                    Log.i(TAG, "Heartline connected")
+                    main.post { DeepDive.publish(appContext) } // the top bar's DeepDive button
+                }
                 // Heartline's own play / next / previous buttons: the same path as the notification.
                 "media" -> json.optString("action").takeIf { it in setOf("play", "pause", "toggle", "next", "previous") }?.let { a ->
                     main.post { command(a) }

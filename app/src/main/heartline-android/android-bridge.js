@@ -9,7 +9,7 @@
   let retryMs = 500;
   let pending = null; // latest state while disconnected
   let pendingDiag = null;
-  const DEEPDIVE_ACTIONS = ['state', 'set', 'connect', 'disconnect', 'token'];
+  const DEEPDIVE_ACTIONS = ['state', 'set', 'connect', 'disconnect', 'token', 'notify'];
 
   function clone(value) {
     try {
@@ -43,6 +43,7 @@
           token: typeof msg.token === 'string' ? msg.token : null,
           expiresAt: Number(msg.expiresAt) || 0,
           error: typeof msg.error === 'string' ? msg.error.slice(0, 40) : null,
+          lastfm: typeof msg.lastfm === 'string' ? msg.lastfm.slice(0, 64) : null,
         }, window.location.origin);
         return;
       }
@@ -86,7 +87,7 @@
     }
     if (data.type === 'deepdive' && DEEPDIVE_ACTIONS.includes(data.action)) {
       const out = { type: 'deepdive', action: data.action };
-      for (const key of ['clientId', 'lastfm', 'id']) {
+      for (const key of ['clientId', 'lastfm', 'id', 'title', 'text', 'job']) {
         if (typeof data[key] === 'string') out[key] = data[key].slice(0, 100);
       }
       if (port) port.postMessage(out);

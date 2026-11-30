@@ -24,4 +24,7 @@ shot sheet '#sheet'
 shot library '#library'
 shot queue '#queue'
 shot deepdive '#deepdive'
+shot ddhub '#ddhub'
+shot ddresult '#ddresult'
+shot ddchip '#ddchip'
 echo "$out"

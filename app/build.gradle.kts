@@ -19,8 +19,8 @@ android {
         applicationId = "com.jpluker.spotifyalt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 44
-        versionName = "0.5.18"
+        versionCode = 45
+        versionName = "0.5.19"
         ndk { abiFilters += geckoAbi }
     }
 
@@ -93,7 +93,7 @@ abstract class HeartlineAssetsTask : DefaultTask() {
         val shared = sharedDir.get().asFile
         val android = androidDir.get().asFile
         listOf("heartline.js", "heartline.css").forEach { shared.resolve(it).copyTo(dest.resolve(it), overwrite = true) }
-        listOf("android-flag.js", "android-bridge.js").forEach { android.resolve(it).copyTo(dest.resolve(it), overwrite = true) }
+        listOf("android-flag.js", "android-bridge.js", "heartline-deepdive-matching.js", "heartline-deepdive.js").forEach { android.resolve(it).copyTo(dest.resolve(it), overwrite = true) }
         @Suppress("UNCHECKED_CAST")
         val base = JsonSlurper().parse(shared.resolve("manifest.json")) as MutableMap<String, Any?>
         @Suppress("UNCHECKED_CAST")

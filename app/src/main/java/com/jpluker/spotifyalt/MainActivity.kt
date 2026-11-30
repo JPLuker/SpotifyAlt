@@ -83,6 +83,9 @@ class MainActivity : AppCompatActivity() {
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_SETTINGS -> PlayerSession.command("open-settings")
+            DeepDive.ACTION_OPEN -> intent.getStringExtra(DeepDive.EXTRA_JOB)?.takeIf { it.isNotEmpty() }?.let {
+                PlayerSession.command("deepdive-open:$it")
+            }
             Updater.ACTION_INSTALL -> Updater.handle(this, org.json.JSONObject().put("action", "install"), this)
             Intent.ACTION_VIEW -> {
                 // DeepDive's sign-in coming back from the browser, else a Spotify link.

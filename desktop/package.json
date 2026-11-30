@@ -1,7 +1,7 @@
 {
   "name": "heartline",
   "productName": "Heartline",
-  "version": "0.3.28",
+  "version": "0.3.29",
   "description": "The Spotify web player in its own window, with the heart button back.",
   "main": "src/main/main.js",
   "author": "Joseph Luker",
@@ -15,7 +15,7 @@
     "smoke": "node test/smoke/run.js",
     "dist:linux": "electron-builder --linux",
     "dist:win": "electron-builder --win",
-    "check": "node --check src/main/main.js && node --check src/preload/preload.js && node --check ../extension/heartline.js",
+    "check": "node --check src/main/main.js && node --check src/preload/preload.js && node --check ../extension/heartline.js && node --check ../app/src/main/heartline-android/heartline-deepdive.js && node --check ../app/src/main/heartline-android/heartline-deepdive-matching.js",
     "version:sync": "node scripts/sync-version.js",
     "postinstall": "node node_modules/electron/install.js"
   },
