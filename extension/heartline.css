@@ -1194,8 +1194,15 @@ html.hl-search-focus [data-hl-search-pop] {
   box-shadow: var(--hl-shadow-2) !important;
 }
 
-[data-hl-search-hint] {
+[data-hl-search-hint],
+html.hl-screens [data-hl-keys] {
   display: none !important;
+}
+
+/* With the browse button gone, the words get the box (the ✕ sat on "Mo"). */
+html.hl-screens #global-nav-bar form,
+html.hl-screens #global-nav-bar form input {
+  min-width: 0 !important;
 }
 
 /* DeepDive's button joins Library and Settings once it's connected. */

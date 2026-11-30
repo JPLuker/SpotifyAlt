@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.41] — 2026-11-30
+### Fixed
+- Player cover: asks Spotify for the 640 px cover instead of the 300 px (or 64 px) one, so the phone's full-screen player is sharp.
+- Phone: the search box's browse button is hidden, so the words you typed have room on the results page; keyboard hints (`<kbd>` keys, "Navigate / Enter") and the "Keyboard shortcuts" menu item and dialog are hidden. Diagnostics gain `Keyboard bits hidden:`. No desktop change.
+
 ## [0.3.40] — 2026-11-30
 ### Fixed
 - Search on a phone: leaving the box brings Home and the right-hand buttons back at once (they waited 150 ms); only a tap on a suggestion waits, so it lands. No desktop change.

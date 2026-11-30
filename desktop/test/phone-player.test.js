@@ -875,3 +875,29 @@ test('phone search: the stylesheet widens the box over Home and the buttons, and
   assert.match(pop, /left: 12px/);
   assert.match(pop, /right: 12px/);
 });
+
+test('player: the sheet asks for Spotify\'s 640 px cover, not the 300 px one (Joseph: "low res image")', async () => {
+  const meta = { image_large_url: 'spotify:image:ab67616d00001e026da502e35a7a3e48de2b0f74' };
+  const { w, d } = setup({ connectMeta: meta });
+  await signIn(w);
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(600);
+  assert.equal(d.querySelector('#hl-sheet .hl-sheet-art').getAttribute('src'), 'https://i.scdn.co/image/ab67616d0000b2736da502e35a7a3e48de2b0f74');
+});
+
+test('phone: keyboard hints, the "Keyboard shortcuts" item and the search box\'s browse button are hidden', async () => {
+  const html = SEARCHING.replace('</body>', '<div role="menu"><ul><li><button role="menuitem">Account</button></li><li><button role="menuitem">Keyboard shortcuts</button></li></ul></div><p class="tip">Play <span class="k"><kbd>Space</kbd></span></p></body>');
+  const { w, d } = setup({ html });
+  await signIn(w);
+  await tick(300);
+  const hidden = (sel) => !!d.querySelector(sel).closest('[data-hl-keys]');
+  assert.ok(hidden('.hints'), '"↑↓ Navigate Enter" as a whole');
+  assert.ok(d.querySelector('.hints').getAttribute('data-hl-keys') === 'hint');
+  assert.ok(hidden('.k') && !hidden('.tip'), 'a key on its own goes, the words around it stay');
+  const items = [...d.querySelectorAll('[role="menuitem"]')];
+  assert.ok(hidden('[role="menu"] li:nth-child(2)') && !items[0].closest('[data-hl-keys]'), 'only "Keyboard shortcuts"');
+  assert.ok(hidden('[data-testid="browse-button"]') && !hidden('[data-testid="search-input"]'), 'browse button, not the box');
+  assert.match(w.__heartline.diagnosticText(), /Keyboard bits hidden: .*browse/);
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'heartline.css'), 'utf8');
+  assert.match(css, /html\.hl-screens \[data-hl-keys\] \{\s*display: none/);
+});

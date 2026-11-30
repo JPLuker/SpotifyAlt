@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.40';
+  const VERSION = '0.3.41';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1082,6 +1082,7 @@
     if (PHONE()) layoutPhone();
     applyShelves();
     markBloat();
+    if (PHONE()) markKeyboardBits();
     refreshNowPlayingFromApi();
     const natives = document.querySelectorAll(SEL.native);
     // Hearts whose Spotify button is gone (React re-rendered) go too.
@@ -1607,6 +1608,7 @@
       `Connect: ${connectText()}`,
       `Top bar: ${topBarText()}`,
       `Search: ${searchText()}`,
+      `Keyboard bits hidden: ${[...document.querySelectorAll('[data-hl-keys]')].map((e) => e.getAttribute('data-hl-keys')).join(', ') || 'none'}`,
       `DeepDive: ${deepdiveState ? `${deepdiveState.connected ? 'connected' : deepdiveState.clientId ? 'not connected' : 'not set up'}, Last.fm ${deepdiveState.lastfm ? 'yes' : 'no'}` : 'no word from the app'}${window.__hlDeepDive ? `, jobs ${window.__hlDeepDive.jobs().map((j) => `${j.kind}:${j.status}`).join(' ') || 'none'}` : ''}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
@@ -2269,7 +2271,7 @@
     return {
       title: title.slice(0, 200),
       artist: artist.slice(0, 200),
-      art: /^https:\/\//.test(art) ? art : '',
+      art: /^https:\/\//.test(art) ? bigCover(art) : '',
       // Spotify's button first (what you see), then the player's own state, then the media session.
       playing: label ? /pause/i.test(label) : playerPlaying !== null ? playerPlaying : !!(ms && ms.playbackState === 'playing'),
       pos,
@@ -2336,6 +2338,12 @@
   function nowMeta() {
     const t = playerTrack;
     return t && t.uri === currentTrackUri() && t.metadata && typeof t.metadata === 'object' ? t.metadata : {};
+  }
+
+  /** Spotify's covers come at 64, 300 and 640 px under one name; the player sheet fills the
+   *  screen, so it asks for 640 (Joseph: "low res image"). Other pictures are left alone. */
+  function bigCover(url) {
+    return String(url || '').replace(/^(https:\/\/i\.scdn\.co\/image\/ab67616d0000)(?:4851|1e02)([0-9a-f]{24})$/, '$1b273$2');
   }
 
   function imageUrl(spotifyImage) {
@@ -3115,6 +3123,44 @@
       }
     }
     markOnly('data-hl-search-hint', hints);
+  }
+
+  // Desktop-only bits on a phone (Joseph: "can we also remove keyboard shortcuts for mobile?"):
+  // keyboard hints anywhere (rows of "Navigate" / "Enter" with keys, any <kbd>), the "Keyboard
+  // shortcuts" menu item and dialog, and the browse button in the search box, which squeezed the
+  // words you typed on the results page ("Search crunched on results").
+  const KEY_WORDS = /^((navigate|enter|select|open|close|esc|escape|to|and|tab|shift|ctrl|alt|cmd|space|or|then)( |$))+$/;
+
+  function markKeyboardBits() {
+    const marks = [];
+    const add = (el, why) => {
+      if (el && !marks.some(([m]) => m === el || m.contains(el))) marks.push([el, why]);
+    };
+    for (const kbd of document.querySelectorAll('kbd')) {
+      if (kbd.closest('.hl-panel, #hl-dd, [data-hl-keys]:not([data-hl-keys="hint"])')) continue;
+      // The whole hint ("↑↓ Navigate Enter", "Ctrl K"), while its words are only key names.
+      let row = kbd;
+      for (let up = kbd.parentElement; up && up !== document.body; up = up.parentElement) {
+        const words = textOf(up).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+        if (words && !KEY_WORDS.test(words)) break;
+        row = up;
+      }
+      add(row, 'hint');
+    }
+    for (const el of document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a, [role="dialog"], [aria-label]')) {
+      const label = `${el.getAttribute('aria-label') || ''} ${el.matches('[role="dialog"]') ? '' : textOf(el)}`.trim();
+      if (!/^keyboard shortcuts?\b/i.test(label)) continue;
+      add(el.closest('li') && !el.matches('[role="dialog"]') ? el.closest('li') : el, 'shortcuts');
+    }
+    const browse = document.querySelector('#global-nav-bar [data-testid="browse-button"], #global-nav-bar button[aria-label="Browse"]');
+    if (browse) {
+      // The button and the divider beside it: the biggest box around it with nothing else in it.
+      let box = browse;
+      while (box.parentElement && box.parentElement.id !== 'global-nav-bar' && !box.parentElement.querySelector('input') &&
+        box.parentElement.querySelectorAll('button, a').length === 1) box = box.parentElement;
+      add(box, 'browse');
+    }
+    markOnly('data-hl-keys', marks);
   }
 
   let searchTimer = null;
