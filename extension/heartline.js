@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.39';
+  const VERSION = '0.3.40';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -3125,7 +3125,18 @@
   document.addEventListener('focusin', (e) => {
     if (e.target && e.target.closest && e.target.closest('#global-nav-bar')) scheduleSearch();
   }, true);
-  document.addEventListener('focusout', () => setTimeout(markSearch, 150), true);
+  // Leaving the box brings the buttons back at once (Joseph: "there is a delay before the button
+  // comes back"). Only a tap that went down on a suggestion or in the box waits, so the list
+  // doesn't jump back to its narrow place under your finger before the tap lands.
+  let searchTapAt = 0;
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest('[data-hl-search-pop], [data-hl-search-box]')) searchTapAt = Date.now();
+  }, true);
+  document.addEventListener('focusout', () => {
+    if (!hasFlag('hl-search-focus')) return;
+    setTimeout(markSearch, Date.now() - searchTapAt < 1000 ? 300 : 0);
+  }, true);
   document.addEventListener('input', (e) => {
     if (e.target && e.target.closest && e.target.closest('#global-nav-bar')) {
       scheduleSearch();

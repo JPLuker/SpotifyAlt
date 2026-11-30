@@ -839,9 +839,25 @@ test('phone search: typing spreads the box over the top bar and the suggestions 
   assert.ok(d.querySelector('.hints').hasAttribute('data-hl-search-hint'), '"Navigate … Enter" hidden');
   assert.match(w.__heartline.diagnosticText(), /Search: typing; box yes; suggestions .*; hints hidden yes/);
   input.blur();
-  await tick(250);
-  assert.ok(!root.classList.contains('hl-search-focus'), 'back to normal when you leave the box');
+  await tick(20);
+  assert.ok(!root.classList.contains('hl-search-focus'), 'back to normal at once when you leave the box');
   assert.ok(!d.querySelector('[data-hl-search-box], [data-hl-search-pop]'));
+});
+
+test('phone search: a tap on a suggestion keeps the list in place until the tap lands', async () => {
+  const { w, d } = setup({ html: SEARCHING });
+  await signIn(w);
+  await tick(50);
+  const input = d.querySelector('[data-testid="search-input"]');
+  input.focus();
+  await tick(80);
+  const option = d.querySelector('[role="option"]');
+  option.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+  input.blur();
+  await tick(100);
+  assert.ok(d.querySelector('[data-hl-search-pop]'), 'still wide while the tap lands');
+  await tick(300);
+  assert.ok(!d.documentElement.classList.contains('hl-search-focus'), 'then back to normal');
 });
 
 test('phone search: the stylesheet widens the box over Home and the buttons, and the suggestions to the screen', () => {
