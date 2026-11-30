@@ -179,7 +179,9 @@ test('Dive: the whole catalogue against Liked Songs; the same recording on anoth
   assert.equal(job.status, 'done', job.error);
   assert.deepEqual([...job.result.tracks.map((t) => t.name)], ['Love Yourz']);
   assert.equal(job.result.alreadyLiked, 1);
-  assert.equal(job.result.duplicates, 1, 'the single\'s copy, matched by ISRC');
+  assert.equal(job.result.dupes.length, 1, 'the single\'s copy, matched by ISRC, kept to like');
+  assert.equal(job.result.dupes[0].id, id22('WetDreamzSingle'));
+  assert.equal(job.result.dupes[0].same, 'Wet Dreamz');
   assert.equal(job.result.releases, 2);
 });
 
@@ -321,7 +323,7 @@ test('the notification\'s "open" shows that result', async () => {
   const n = await until(() => toApp.find((m) => m.action === 'notify'), 5000).catch(() => null);
   assert.ok(n, 'asks the app for a notification');
   assert.equal(n.title, 'J. Cole Dive');
-  assert.equal(n.text, "1 song you don't have");
+  assert.equal(n.text, '1 copy to like, 1 new song');
   assert.equal(n.job, job.id);
   w.__heartline.runCommand(`deepdive-open:${job.id}`);
   assert.ok(!d.getElementById('hl-dd').hidden);
@@ -392,4 +394,41 @@ test('the artist card\'s photo: from the page\'s background image, else from Spo
   await until(() => b.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-img').getAttribute('src'));
   assert.equal(b.d.querySelector('.hl-dd-artist-card .hl-dd-avatar-img').getAttribute('src'), 'https://i.scdn.co/image/mid');
   assert.equal(b.calls.filter((c) => c.url.endsWith(`/v1/artists/${ARTIST.id}`))[0].auth, 'Bearer dd-token', 'on DeepDive\'s token');
+});
+
+test('Dive results: Like is for copies of songs you have; new songs go to a playlist (as in DeepDive)', async () => {
+  const api = catalogueApi();
+  const puts = [];
+  const posts = [];
+  const { dd, d } = setup({
+    api: (u, init) => {
+      if (u.includes('/v1/me/library') && init.method === 'PUT') {
+        puts.push(new URL(u).searchParams.get('uris'));
+        return json(200, null);
+      }
+      if (u.endsWith('/v1/me')) return json(200, { id: 'joseph' });
+      if (u.includes('/v1/me/playlists') && (init.method || 'GET') === 'GET') return json(200, { items: [], next: null });
+      if (u.includes('/v1/me/playlists')) return json(201, { id: 'NEWPL' });
+      if (u.includes('/v1/playlists/NEWPL/items')) {
+        posts.push(JSON.parse(init.body).uris);
+        return json(201, {});
+      }
+      return api(u, init);
+    },
+  });
+  dd.start('dive', { artist: ARTIST });
+  const job = await done(dd);
+  dd.open({ name: 'result', id: job.id });
+  const titles = [...d.querySelectorAll('#hl-dd .hl-dd-section-title')].map((h) => h.textContent);
+  assert.deepEqual(titles, ['Already yours, elsewhere', 'New to you']);
+  const btn = (re) => [...d.querySelectorAll('#hl-dd button')].find((b) => re.test(b.textContent));
+  assert.ok(btn(/^Like 1 copy$/), 'Like counts the copies');
+  assert.ok(!btn(/^Like \d+$/), 'no Like for new songs');
+  btn(/^Like 1 copy$/).click();
+  await until(() => puts.length);
+  assert.deepEqual(puts, [`spotify:track:${id22('WetDreamzSingle')}`], 'only the copy');
+  await until(() => btn(/^All liked$/));
+  btn(/^Make a playlist of 1 song$/).click();
+  await until(() => posts.length);
+  assert.deepEqual(posts[0], [`spotify:track:${id22('LoveYourz')}`], 'the playlist is the new songs');
 });

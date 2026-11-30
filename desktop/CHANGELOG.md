@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.37] — 2026-11-30
+### Changed
+- Shared CSS for Android's DeepDive Dive results: two sections, copies to like and songs new to you. No desktop change.
+
 ## [0.3.36] — 2026-11-30
 ### Fixed
 - Tests only: the DeepDive notification test waits for the page's message instead of racing it (failed under load; 0.3.35 was pushed with it failing because the push was gated on a filtered output, not the test's exit code).

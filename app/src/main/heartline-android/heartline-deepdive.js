@@ -524,9 +524,11 @@
     const r = job.result;
     if (!r) return '';
     if (job.kind === 'dive') {
-      return r.tracks.length
-        ? `${plural(r.tracks.length, 'song')} you don't have`
-        : 'You have everything';
+      const d = (r.dupes || []).length;
+      const n = r.tracks.length;
+      if (d && n) return `${plural(d, 'copy', 'copies')} to like, ${plural(n, 'new song')}`;
+      if (d) return `${plural(d, 'copy', 'copies')} to like`;
+      return n ? `${plural(n, 'song')} you don't have` : 'You have everything';
     }
     return `${plural(r.tracks.length, 'song')}, ${minutes(r.totalMs)}`;
   }
@@ -627,6 +629,12 @@
     const collapsed = M.collapseDuplicateRecordings(phase1.new_tracks.concat(phase2.new_tracks));
     return {
       tracks: collapsed.tracks.map(compactTrack),
+      // Copies of songs in Liked Songs, on another release: what DeepDive is for. Liking a copy
+      // stops it showing up as new.
+      dupes: phase2.duplicate_candidates.map((d) => ({
+        ...compactTrack(d.track),
+        same: d.matched_liked_track ? String(d.matched_liked_track.name || '').slice(0, 200) : '',
+      })),
       checked: catalogue.length,
       releases: (job.state && job.state.refs ? job.state.refs.length : 0),
       alreadyLiked: phase1.already_liked.length,
@@ -1039,12 +1047,16 @@
     if (art) img.src = art;
     const meta = el('div', 'hl-dd-hero-meta');
     let detail = '';
-    if (job.kind === 'dive') detail = `${plural(r.checked, 'song')} checked on ${plural(r.releases, 'release')}. ${r.alreadyLiked} already liked${r.duplicates ? `, ${plural(r.duplicates, 'copy', 'copies')} of songs you have skipped` : ''}.`;
+    if (job.kind === 'dive') detail = `${plural(r.checked, 'song')} checked on ${plural(r.releases, 'release')}. ${r.alreadyLiked} already liked.`;
     if (job.kind === 'dip') detail = r.owned && r.owned.length ? `Most played first. You already have ${r.owned.length}.` : 'Most played first.';
     if (job.kind === 'multi') detail = r.sets.map((x) => `${x.name}: ${x.count}`).join(' · ');
     meta.append(el('p', 'hl-dd-hero-main', summary(job)), el('p', 'hl-dd-hero-detail', detail));
     hero.append(img, meta);
     s.append(hero);
+    if (job.kind === 'dive') {
+      renderDive(job, s);
+      return;
+    }
     if (!r.tracks.length) {
       s.append(el('p', 'hl-dd-muted', 'Nothing to add: you have all of it.'));
       return;
@@ -1127,6 +1139,128 @@
       list.append(row);
     }
     s.append(list);
+  }
+
+  /** A track list with checkboxes; `sub(t)` is the line under the title. */
+  function trackRows(tracks, picked, onChange, sub, owned) {
+    const list = el('div', 'hl-dd-tracks');
+    for (const t of tracks) {
+      const row = el('label', 'hl-dd-track');
+      const box = el('input', 'hl-dd-check');
+      box.type = 'checkbox';
+      box.checked = picked.has(t.id);
+      box.addEventListener('change', () => {
+        if (box.checked) picked.add(t.id);
+        else picked.delete(t.id);
+        onChange();
+      });
+      const timg = el('img', 'hl-dd-art');
+      timg.alt = '';
+      if (t.image) timg.src = t.image;
+      const text = el('span', 'hl-dd-track-text');
+      text.append(el('span', 'hl-dd-name', t.name), el('span', 'hl-dd-sub', sub(t)));
+      row.append(box, timg, text);
+      row.dataset.id = t.id;
+      if (owned && owned.has(t.id)) row.append(ownedHeart());
+      list.append(row);
+    }
+    return list;
+  }
+
+  /**
+   * A Dive's results, as DeepDive shows them (Joseph: "Why is it asking me to like non dupes"):
+   * copies of songs you have, on other releases, to like; then songs new to you, for a playlist.
+   */
+  function renderDive(job, s) {
+    const r = job.result;
+    const dupes = r.dupes || [];
+    const status = el('p', 'hl-dd-muted');
+    status.setAttribute('role', 'status');
+    s.append(status);
+    // Dives before 0.5.27 counted the copies but didn't keep them.
+    if (!r.dupes && r.duplicates) s.append(el('p', 'hl-dd-warn', `This Dive found ${plural(r.duplicates, 'copy', 'copies')} of songs you have, but it's from an older version that didn't keep them. Dive again to see and like them.`));
+    if (!dupes.length && !r.tracks.length) {
+      status.textContent = 'Nothing to add: you have all of it.';
+      return;
+    }
+    const fail = (err, what) => (err.quota ? 'Your Spotify app has used up its quota for now.' : `Couldn't ${what} (${err.message}).`);
+    const section = (titleText, note) => {
+      const h = el('div', 'hl-dd-section');
+      h.append(el('h3', 'hl-dd-section-title', titleText), el('p', 'hl-dd-note', note));
+      return h;
+    };
+    const line = (t) => [t.album, t.year].filter(Boolean).join(' · ');
+
+    if (dupes.length) {
+      const pickedD = job.pickedDupes ? new Set(job.pickedDupes) : new Set(dupes.map((t) => t.id));
+      const liked = new Set(r.likedDupes || []);
+      const toLike = () => dupes.filter((t) => pickedD.has(t.id) && !liked.has(t.id)).map((t) => t.id);
+      const like = button('', async () => {
+        const ids = toLike();
+        like.disabled = true;
+        status.textContent = 'Liking…';
+        try {
+          await likeAll(ids);
+          ids.forEach((id) => liked.add(id));
+          r.likedDupes = [...liked];
+          saveJobs();
+          status.textContent = `Liked ${plural(ids.length, 'copy', 'copies')}. Future Dives count them as yours.`;
+          for (const id of ids) {
+            const row = listD.querySelector(`[data-id="${id}"]`);
+            if (row && !row.querySelector('.hl-dd-owned')) row.append(ownedHeart());
+          }
+        } catch (err) {
+          status.textContent = fail(err, 'like them');
+        }
+        update();
+      }, 'hl-btn hl-btn-primary');
+      const update = () => {
+        job.pickedDupes = [...pickedD];
+        const n = toLike().length;
+        like.textContent = n ? `Like ${plural(n, 'copy', 'copies')}` : 'All liked';
+        like.disabled = !n;
+      };
+      const head = section('Already yours, elsewhere', 'The same recording as a song in your Liked Songs, on another release. Like them so they stop showing up as new.');
+      const actions = el('div', 'hl-actions hl-dd-actions');
+      actions.append(like);
+      const listD = trackRows(dupes, pickedD, update, (t) => [t.same && t.same.toLowerCase() !== t.name.toLowerCase() ? `Same as “${t.same}”` : '', line(t)].filter(Boolean).join(' · '), liked);
+      s.append(head, actions, listD);
+      update();
+    }
+
+    if (r.tracks.length) {
+      const pickedN = job.picked ? new Set(job.picked) : new Set(r.tracks.map((t) => t.id));
+      const count = () => r.tracks.filter((t) => pickedN.has(t.id)).map((t) => t.id);
+      const make = button(job.playlist ? 'Play the playlist' : '', async () => {
+        if (job.playlist) {
+          close();
+          HL.playPath(`/playlist/${job.playlist}`);
+          return;
+        }
+        make.disabled = true;
+        status.textContent = 'Making the playlist…';
+        try {
+          const res = await makePlaylist(job, count());
+          job.playlist = res.id;
+          saveJobs();
+          status.textContent = res.reused ? `Added ${plural(res.added, 'song')} to ${playlistName(job)}.` : `Made ${playlistName(job)}.`;
+        } catch (err) {
+          status.textContent = fail(err, 'make the playlist');
+        }
+        update();
+      }, dupes.length ? 'hl-btn' : 'hl-btn hl-btn-primary');
+      const update = () => {
+        job.picked = [...pickedN];
+        if (job.playlist) make.textContent = 'Play the playlist';
+        else make.textContent = count().length ? `Make a playlist of ${plural(count().length, 'song')}` : 'Make playlist';
+        make.disabled = !job.playlist && !count().length;
+      };
+      const head = section('New to you', 'Songs you don\'t have yet. Put them in a playlist to listen through.');
+      const actions = el('div', 'hl-actions hl-dd-actions');
+      actions.append(make);
+      s.append(head, actions, trackRows(r.tracks, pickedN, update, (t) => [t.artists.join(', '), line(t)].filter(Boolean).join(' · ')));
+      update();
+    }
   }
 
   /** Heartline's own filled heart: already in your Liked Songs. */

@@ -1927,6 +1927,23 @@ html.hl-screens #hl-dd.hl-screen:not([hidden]) {
   height: 40px;
 }
 
+/* A Dive's two sections: copies to like, then songs new to you. */
+.hl-dd-section {
+  margin: 20px 0 0;
+}
+
+.hl-dd-section-title {
+  margin: 0;
+  color: var(--hl-text);
+  font: 700 17px/22px var(--hl-font);
+}
+
+.hl-dd-note {
+  margin: 4px 0 0;
+  color: var(--hl-text-2);
+  font: 400 13px/18px var(--hl-font);
+}
+
 .hl-dd-track {
   cursor: pointer;
 }
