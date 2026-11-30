@@ -84,7 +84,12 @@ class MainActivity : AppCompatActivity() {
         when (intent?.action) {
             ACTION_SETTINGS -> PlayerSession.command("open-settings")
             Updater.ACTION_INSTALL -> Updater.handle(this, org.json.JSONObject().put("action", "install"), this)
-            Intent.ACTION_VIEW -> UrlPolicy.playerUrlFrom(intent.dataString)?.let(PlayerSession::loadUri)
+            Intent.ACTION_VIEW -> {
+                // DeepDive's sign-in coming back from the browser, else a Spotify link.
+                if (!DeepDive.onCallback(this, intent.dataString)) {
+                    UrlPolicy.playerUrlFrom(intent.dataString)?.let(PlayerSession::loadUri)
+                }
+            }
         }
     }
 

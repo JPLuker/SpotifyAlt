@@ -9,6 +9,7 @@
   let retryMs = 500;
   let pending = null; // latest state while disconnected
   let pendingDiag = null;
+  const DEEPDIVE_ACTIONS = ['state', 'set', 'connect', 'disconnect', 'token'];
 
   function clone(value) {
     try {
@@ -29,6 +30,22 @@
       return;
     }
     port.onMessage.addListener((msg) => {
+      // DeepDive's status for the settings panel, and short-lived tokens for Heartline's DeepDive.
+      if (msg && msg.type === 'deepdive-state' && msg.state && typeof msg.state === 'object') {
+        window.postMessage({ source: 'heartline-app', type: 'deepdive-state', state: clone(msg.state) }, window.location.origin);
+        return;
+      }
+      if (msg && msg.type === 'deepdive-token') {
+        window.postMessage({
+          source: 'heartline-app',
+          type: 'deepdive-token',
+          id: String(msg.id || '').slice(0, 40),
+          token: typeof msg.token === 'string' ? msg.token : null,
+          expiresAt: Number(msg.expiresAt) || 0,
+          error: typeof msg.error === 'string' ? msg.error.slice(0, 40) : null,
+        }, window.location.origin);
+        return;
+      }
       if (msg && msg.type === 'update-state' && msg.state && typeof msg.state === 'object') {
         window.postMessage({ source: 'heartline-app', type: 'update-state', state: clone(msg.state) }, window.location.origin);
         return;
@@ -65,6 +82,14 @@
     if (data.type === 'update' && data.request && typeof data.request.action === 'string') {
       const req = clone(data.request);
       if (port && req) port.postMessage({ type: 'update', ...req });
+      return;
+    }
+    if (data.type === 'deepdive' && DEEPDIVE_ACTIONS.includes(data.action)) {
+      const out = { type: 'deepdive', action: data.action };
+      for (const key of ['clientId', 'lastfm', 'id']) {
+        if (typeof data[key] === 'string') out[key] = data[key].slice(0, 100);
+      }
+      if (port) port.postMessage(out);
       return;
     }
     if (data.type === 'media' && ['play', 'pause', 'toggle', 'next', 'previous'].includes(data.action)) {

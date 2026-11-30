@@ -117,3 +117,27 @@ test('play / next / previous from Heartline\'s player go to the app; nothing els
   assert.deepEqual(ports[0].sent.filter((m) => m.type === 'media').map((m) => m.action), ['toggle', 'next', 'pause']);
   assert.deepEqual(ports[0].sent.filter((m) => m.type === 'back').map((m) => m.root), [true]);
 });
+
+test('DeepDive: only its own actions and fields reach the app; status and tokens come back to the page', async () => {
+  const { w, ports } = setup();
+  fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'set', clientId: 'a'.repeat(32), lastfm: 'b'.repeat(32), extra: 'dropped' });
+  fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'connect' });
+  fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'token', id: 't1' });
+  fromPage(w, { source: 'heartline-page', type: 'deepdive', action: 'export-refresh-token' });
+  await tick();
+  const sent = ports[0].sent.filter((m) => m.type === 'deepdive');
+  assert.deepEqual(sent.map((m) => m.action), ['set', 'connect', 'token']);
+  assert.equal(sent[0].clientId, 'a'.repeat(32));
+  assert.equal(sent[0].extra, undefined);
+  const got = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-app' && /^deepdive/.test(e.data.type)) got.push(e.data);
+  });
+  ports[0].msgListeners.forEach((fn) => fn({ type: 'deepdive-state', state: { connected: true, user: 'Joseph' } }));
+  ports[0].msgListeners.forEach((fn) => fn({ type: 'deepdive-token', id: 't1', token: 'tok', expiresAt: 123 }));
+  await tick();
+  assert.equal(got[0].type, 'deepdive-state');
+  assert.equal(got[0].state.user, 'Joseph');
+  assert.equal(got[1].token, 'tok');
+  assert.equal(got[1].id, 't1');
+});

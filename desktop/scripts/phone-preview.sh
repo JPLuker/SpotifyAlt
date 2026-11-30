@@ -23,4 +23,5 @@ shot home ''
 shot sheet '#sheet'
 shot library '#library'
 shot queue '#queue'
+shot deepdive '#deepdive'
 echo "$out"

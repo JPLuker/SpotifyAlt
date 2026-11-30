@@ -73,6 +73,7 @@ object PlayerSession {
         Updater.onState = { state ->
             port?.postMessage(JSONObject().put("type", "update-state").put("state", state))
         }
+        DeepDive.onMessage = { msg -> port?.postMessage(msg) }
 
         extensionStatus = "installing"
         rt.webExtensionController.ensureBuiltIn(EXTENSION_URI, EXTENSION_ID).accept(
@@ -411,6 +412,7 @@ object PlayerSession {
                     if (json.optBoolean("root")) main.post { MainActivity.current?.get()?.moveTaskToBack(true) }
                 }
                 "update" -> Updater.handle(appContext, json, MainActivity.current?.get())
+                "deepdive" -> main.post { DeepDive.handle(appContext, json, MainActivity.current?.get()) }
                 "diag" -> json.optJSONObject("diag")?.let { d ->
                     val layout = d.optJSONObject("layout")
                     val nav = d.optJSONObject("nav")

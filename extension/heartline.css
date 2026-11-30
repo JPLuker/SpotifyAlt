@@ -270,6 +270,59 @@
   color: var(--hl-text-2);
 }
 
+/* DeepDive setup in the settings panel. */
+.hl-note {
+  margin: 0 0 8px;
+  color: var(--hl-text-2);
+  font: 400 13px/18px var(--hl-font);
+}
+
+.hl-steps {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  color: var(--hl-text-2);
+  font: 400 13px/20px var(--hl-font);
+}
+
+.hl-steps code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--hl-surface-2);
+  color: var(--hl-text);
+  font: 400 12px/18px var(--hl-font-mono);
+  user-select: all;
+}
+
+.hl-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  font: 500 13px/18px var(--hl-font);
+  color: var(--hl-text-2);
+}
+
+.hl-field input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--hl-border-strong);
+  border-radius: 8px;
+  background: var(--hl-canvas);
+  color: var(--hl-text);
+  font: 400 14px/20px var(--hl-font-mono);
+}
+
+.hl-deepdive .hl-actions {
+  flex-wrap: wrap;
+}
+
+.hl-deepdive a.hl-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .hl-css {
   display: grid;
   gap: 6px;

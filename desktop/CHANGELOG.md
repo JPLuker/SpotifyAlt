@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.27] — 2026-11-30
+### Added
+- Shared page script update for Android: DeepDive setup in Heartline's settings (Client ID, optional Last.fm key, Connect / Disconnect, "Connected as …"). DeepDive runs on the user's own Spotify app; the keys and sign-in stay encrypted in the Android app (no desktop change).
+
 ## [0.3.26] — 2026-11-30
 ### Changed
 - Android: Heartline's phone viewport tag stays the last one and any other says the same, so the page can't go back to desktop width at launch; the loading screen waits for phone width (10 s at most).

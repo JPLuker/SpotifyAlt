@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.26';
+  const VERSION = '0.3.27';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1216,8 +1216,12 @@
     ver.className = 'hl-version';
     ver.textContent = `v${VERSION}`;
 
+    const deepdive = document.createElement('div');
+    deepdive.className = 'hl-deepdive';
+    deepdive.hidden = !ANDROID;
+
     dialog.append(head, list, state, updates);
-    if (ANDROID) dialog.append(subHead('Spotify'), account);
+    if (ANDROID) dialog.append(deepdive, subHead('Spotify'), account);
     dialog.append(copy, copyOut, more, ver);
     dialog.addEventListener('keydown', (e) => e.stopPropagation()); // keep Spotify's shortcuts out of the panel
     return dialog;
@@ -1228,6 +1232,154 @@
     if (status.auth !== 'ready') return 'Hearts: waiting for Spotify to sign in';
     if (status.lookup === 'failed') return `Hearts: lookup failed (${status.lastError}). Showing Spotify's button instead.`;
     return 'Hearts: working';
+  }
+
+  // ------------------------------------------------------------- DeepDive
+  // Dips and Dives in Heartline, on the user's own Spotify app (their Client ID), never on the
+  // web player's sign-in. The app keeps the keys and the sign-in (encrypted); the page asks it
+  // for a short-lived access token and keeps that in memory only. Step 1: setup and sign-in.
+
+  let deepdiveState = null;
+  let deepdiveToken = null; // { token, expiresAt }, memory only
+  const tokenWaiters = new Map();
+
+  function askDeepDive(action, extra = {}) {
+    window.postMessage({ source: 'heartline-page', type: 'deepdive', action, ...extra }, window.location.origin);
+  }
+
+  /** A DeepDive access token (from the app), or null when not connected. */
+  function deepDiveAccess() {
+    if (deepdiveToken && Date.now() < deepdiveToken.expiresAt - 60000) return Promise.resolve(deepdiveToken.token);
+    if (!ANDROID || !IN_APP) return Promise.resolve(null);
+    const id = Math.random().toString(36).slice(2, 12);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        tokenWaiters.delete(id);
+        resolve(null);
+      }, 20000);
+      tokenWaiters.set(id, (token) => {
+        clearTimeout(timer);
+        resolve(token);
+      });
+      askDeepDive('token', { id });
+    });
+  }
+
+  function gotDeepDiveToken(msg) {
+    const done = tokenWaiters.get(msg.id);
+    if (!done) return;
+    tokenWaiters.delete(msg.id);
+    if (typeof msg.token === 'string' && msg.token) {
+      deepdiveToken = { token: msg.token, expiresAt: Number(msg.expiresAt) || Date.now() + 30 * 60000 };
+      done(msg.token);
+    } else {
+      if (msg.error) note('deepdive', `no token (${msg.error})`);
+      done(null);
+    }
+  }
+
+  function renderDeepDive() {
+    const box = panel && panel.querySelector('.hl-deepdive');
+    if (!box) return;
+    box.textContent = '';
+    box.append(subHead('DeepDive'));
+    const st = deepdiveState;
+    const intro = document.createElement('p');
+    intro.className = 'hl-note';
+    intro.textContent = 'Dips and Dives in Heartline. They run on your own Spotify app, so they never use the web player\'s sign-in or its limits.';
+    box.append(intro);
+    if (!st) {
+      const p = document.createElement('p');
+      p.className = 'hl-status';
+      p.textContent = 'Waiting for the app…';
+      box.append(p);
+      return;
+    }
+    if (!st.connected) {
+      const steps = document.createElement('ol');
+      steps.className = 'hl-steps';
+      const redirect = String(st.redirect || 'heartline://deepdive');
+      const items = [
+        ['Open your app on Spotify\'s developer dashboard (your DeepDive one works), or create one.'],
+        ['In its settings, add this Redirect URI: ', redirect],
+        ['Paste its Client ID below, then Connect.'],
+      ];
+      for (const [text, code] of items) {
+        const li = document.createElement('li');
+        li.append(text);
+        if (code) {
+          const c = document.createElement('code');
+          c.textContent = code;
+          li.append(c);
+        }
+        steps.append(li);
+      }
+      box.append(steps);
+      const links = document.createElement('div');
+      links.className = 'hl-actions';
+      const dash = document.createElement('a');
+      dash.className = 'hl-btn';
+      dash.href = 'https://developer.spotify.com/dashboard';
+      dash.target = '_blank';
+      dash.rel = 'noopener';
+      dash.textContent = 'Open the dashboard';
+      links.append(dash, panelButton('Copy the Redirect URI', (ev) => {
+        const b = ev.currentTarget;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(redirect).then(() => {
+            b.textContent = 'Copied';
+            setTimeout(() => (b.textContent = 'Copy the Redirect URI'), 2000);
+          }, () => {});
+        }
+      }));
+      box.append(links);
+    }
+    // Keys: typed here, sent to the app, never shown again (only whether one is saved).
+    const field = (key, label, saved, hint) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'hl-field';
+      const span = document.createElement('span');
+      span.textContent = label;
+      const input = document.createElement('input');
+      input.type = key === 'lastfm' ? 'password' : 'text';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      input.inputMode = 'text';
+      input.placeholder = saved ? 'Saved' : hint;
+      input.dataset.ddKey = key;
+      wrap.append(span, input);
+      return wrap;
+    };
+    box.append(
+      field('clientId', 'Spotify Client ID', !!st.clientId, '32 letters and numbers'),
+      field('lastfm', 'Last.fm API key (optional, for Dips)', !!st.lastfm, 'optional'),
+    );
+    const actions = document.createElement('div');
+    actions.className = 'hl-actions';
+    actions.append(panelButton('Save', () => {
+      const extra = {};
+      for (const input of box.querySelectorAll('input[data-dd-key]')) {
+        if (input.value.trim()) extra[input.dataset.ddKey] = input.value.trim();
+        input.value = '';
+      }
+      if (Object.keys(extra).length) askDeepDive('set', extra);
+    }));
+    if (st.connected) {
+      actions.append(panelButton('Disconnect', () => {
+        deepdiveToken = null;
+        askDeepDive('disconnect');
+      }));
+    } else {
+      const connect = panelButton('Connect', () => askDeepDive('connect'), 'hl-btn hl-btn-primary');
+      connect.disabled = !st.clientId || !!st.busy;
+      actions.append(connect);
+    }
+    box.append(actions);
+    const line = document.createElement('p');
+    line.className = 'hl-status';
+    line.setAttribute('role', 'status');
+    line.textContent = String(st.status || (st.connected ? `Connected${st.user ? ` as ${st.user}` : ''}.` : st.clientId ? 'Not connected.' : 'Not set up.')).slice(0, 240);
+    box.append(line);
   }
 
   // ------------------------------------------------------- Android updates
@@ -1382,6 +1534,8 @@
     if (ANDROID) {
       renderUpdates();
       askApp({ action: 'state' });
+      renderDeepDive();
+      askDeepDive('state');
     }
     if (!panel.open) panel.showModal();
   }
@@ -3300,6 +3454,12 @@
       updateState = e.data.state;
       renderUpdates();
     }
+    if (e.data.type === 'deepdive-state' && e.data.state && typeof e.data.state === 'object') {
+      deepdiveState = e.data.state;
+      if (!deepdiveState.connected) deepdiveToken = null;
+      renderDeepDive();
+    }
+    if (e.data.type === 'deepdive-token') gotDeepDiveToken(e.data);
   });
 
   // ------------------------------------------------------------------- start

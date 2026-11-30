@@ -120,6 +120,7 @@
     const sheet = location.hash === '#sheet';
     const lib = location.hash === '#library';
     const queue = location.hash === '#queue';
+    const deepdive = location.hash === '#deepdive';
     if (queue) {
       // Spotify's right panel and its Queue button, for the preview.
       document.getElementById('Desktop_LeftSidebar_Id').insertAdjacentHTML('beforebegin', '<div class="right-col"><aside id="Desktop_PanelContainer_Id" aria-label="Now playing view" style="padding:16px"><p>Now playing view</p></aside></div>');
@@ -169,6 +170,12 @@
     s.onload = () => {
       window.fetch('https://api-partner.spotify.com/pathfinder/v2/query', { method: 'POST', headers: { authorization: 'Bearer T' }, body: JSON.stringify({ operationName: 'libraryV3', variables: { offset: 0, limit: 50 } }) });
       if (lib) setTimeout(() => document.querySelector('#hl-top [data-top="library"]').click(), 500);
+      // Settings, scrolled to DeepDive's setup (not connected yet).
+      if (deepdive) setTimeout(() => {
+        document.querySelector('#hl-top [data-top="settings"]').click();
+        window.postMessage({ source: 'heartline-app', type: 'deepdive-state', state: { clientId: false, lastfm: false, connected: false, user: '', status: '', busy: false, redirect: 'heartline://deepdive' } }, location.origin);
+        setTimeout(() => document.querySelector('.hl-deepdive').scrollIntoView({ block: 'start' }), 200);
+      }, 500);
       if (queue) setTimeout(() => {
         document.querySelector('.hl-mini-open').click();
         setTimeout(() => document.querySelector('#hl-sheet [aria-label="Queue"]').click(), 200);

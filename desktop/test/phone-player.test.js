@@ -762,3 +762,47 @@ test('desktop: a click on a song row is Spotify\'s own (select)', async () => {
   d.querySelector('#row1 [role="gridcell"]:nth-child(2)').click();
   assert.equal(plays, 0);
 });
+
+test('DeepDive setup: steps until connected; keys go to the app and are never shown back', async () => {
+  const dom = new JSDOM(HOME, { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
+  const w = dom.window;
+  windows.push(w);
+  w.__HEARTLINE_PLATFORM__ = 'android';
+  w.__HEARTLINE_APP__ = true;
+  w.fetch = async () => response(200, { data: {} });
+  if (!w.HTMLDialogElement.prototype.showModal) w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  w.eval(SCRIPT);
+  const d = w.document;
+  await tick();
+  const sent = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-page' && e.data.type === 'deepdive') sent.push(e.data);
+  });
+  const fromApp = (state) => w.dispatchEvent(new w.MessageEvent('message', { data: { source: 'heartline-app', type: 'deepdive-state', state }, source: w }));
+  w.__heartline.openPanel();
+  await tick(10);
+  assert.ok(sent.some((m) => m.action === 'state'), 'asks the app');
+  const box = d.querySelector('.hl-deepdive');
+  assert.ok(box && !box.hidden);
+  fromApp({ clientId: false, lastfm: false, connected: false, user: '', status: '', busy: false, redirect: 'heartline://deepdive' });
+  assert.match(box.textContent, /heartline:\/\/deepdive/);
+  assert.ok(box.querySelector('ol.hl-steps'), 'setup steps');
+  const connect = [...box.querySelectorAll('button')].find((b) => b.textContent === 'Connect');
+  assert.ok(connect.disabled, 'no Client ID yet');
+  box.querySelector('input[data-dd-key="clientId"]').value = ' ' + 'a'.repeat(32) + ' ';
+  [...box.querySelectorAll('button')].find((b) => b.textContent === 'Save').click();
+  await tick(10);
+  const set = sent.find((m) => m.action === 'set');
+  assert.equal(set.clientId, 'a'.repeat(32));
+  assert.equal(set.lastfm, undefined, 'an empty field isn\'t sent');
+  assert.equal(box.querySelector('input[data-dd-key="clientId"]').value, '', 'cleared after Save');
+  fromApp({ clientId: true, lastfm: false, connected: false, user: '', status: 'Client ID saved. Connect to sign in.', busy: false });
+  assert.equal(box.querySelector('input[data-dd-key="clientId"]').placeholder, 'Saved');
+  [...box.querySelectorAll('button')].find((b) => b.textContent === 'Connect').click();
+  await tick(10);
+  assert.ok(sent.some((m) => m.action === 'connect'));
+  fromApp({ clientId: true, lastfm: true, connected: true, user: 'Joseph', status: '', busy: false });
+  assert.match(box.querySelector('.hl-status').textContent, /Connected as Joseph/);
+  assert.ok(!box.querySelector('ol.hl-steps'), 'no steps once connected');
+  assert.ok([...box.querySelectorAll('button')].some((b) => b.textContent === 'Disconnect'));
+});
