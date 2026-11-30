@@ -1885,23 +1885,35 @@ html.hl-popover-open #hl-library {
 
 .hl-dd-hero {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 16px;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
 }
 
 .hl-dd-hero-art {
   flex: 0 0 auto;
-  width: 112px;
-  height: 112px;
+  width: 96px;
+  height: 96px;
   border-radius: 8px;
   background: var(--hl-surface-2);
   object-fit: cover;
   box-shadow: var(--hl-shadow-2);
 }
 
-.hl-dd-hero-meta .hl-dd-sub {
-  white-space: normal;
+.hl-dd-hero-meta {
+  min-width: 0;
+}
+
+.hl-dd-hero-main {
+  margin: 0;
+  color: var(--hl-text);
+  font: 700 17px/22px var(--hl-font);
+}
+
+.hl-dd-hero-detail {
+  margin: 4px 0 0;
+  color: var(--hl-text-2);
+  font: 400 13px/18px var(--hl-font);
 }
 
 .hl-dd-actions .hl-btn {
@@ -1929,7 +1941,16 @@ html.hl-popover-open #hl-library {
 
 .hl-dd-owned {
   flex: 0 0 auto;
-  color: var(--hl-text-2);
+  display: inline-flex;
+  width: 24px;
+  justify-content: center;
+  color: var(--hl-accent);
+}
+
+.hl-dd-owned svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
 }
 
 /* The chip: what's running, just above the mini player; tap for the DeepDive screen. */
@@ -1983,7 +2004,8 @@ html.hl-library-open .hl-dd-chip {
 .hl-dd-artist {
   display: flex;
   gap: 8px;
-  padding: 0 var(--hl-pad, 16px) 16px;
+  margin-top: -4px;
+  padding: 0 0 16px; /* the artist page's own padding already lines it up with the play button */
 }
 
 .hl-dd-pill {

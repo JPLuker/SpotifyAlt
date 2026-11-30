@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.31] — 2026-11-30
+### Fixed
+- Shared CSS for Android's DeepDive results: the summary sits beside the cover, songs you have show Heartline's heart, and Dip / Dive line up with the artist's play button. No desktop change.
+
 ## [0.3.30] — 2026-11-30
 ### Fixed
 - Shared CSS for Android's DeepDive: Dip and Dive get their own row under an artist's buttons (Dive ran off the screen). No desktop change.

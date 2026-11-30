@@ -186,7 +186,9 @@
             dd._preview({ id: 'p2', kind: 'dip', status: 'running', pct: 40, text: 'Finding their most played songs… 7 songs so far', artist: { id: 'B', name: 'blink-182', image: img } });
             dd._preview({ id: 'p3', kind: 'multi', status: 'queued', pct: 0, artists: [{ name: 'Winona Fighter' }, { name: 'DURRY' }] });
             if (ddView[1] === 'hub') dd.open({ name: 'hub' });
-            if (ddView[1] === 'result') dd.open({ name: 'result', id: 'p1' });
+            dd._preview({ id: 'p4', kind: 'dip', status: 'done', pct: 100, artist: { id: 'C', name: 'J. Cole', image: img }, finished: Date.now(),
+              result: { tracks: [t('No Role Modelz', '2014 Forest Hills Drive', '2014'), t('Wet Dreamz', '2014 Forest Hills Drive', '2014'), t('Power Trip (feat. Miguel)', 'Born Sinner', '2013')], owned: [t('No Role Modelz').id, t('Wet Dreamz').id], totalMs: 3720000 } });
+            if (ddView[1] === 'result') dd.open({ name: 'result', id: 'p4' });
           }, 300);
         });
       }

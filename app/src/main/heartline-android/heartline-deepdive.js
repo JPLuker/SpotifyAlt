@@ -28,6 +28,7 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const ICON_DD = 'M2.5 9.5c1.6 0 2.4-1.5 4.75-1.5S10.4 9.5 12 9.5s2.4-1.5 4.75-1.5 3.15 1.5 4.75 1.5V11c-1.6 0-2.4-1.5-4.75-1.5S13.6 11 12 11 9.6 9.5 7.25 9.5 4.1 11 2.5 11zm0 5c1.6 0 2.4-1.5 4.75-1.5s3.15 1.5 4.75 1.5 2.4-1.5 4.75-1.5 3.15 1.5 4.75 1.5V16c-1.6 0-2.4-1.5-4.75-1.5S13.6 16 12 16s-2.4-1.5-4.75-1.5S4.1 16 2.5 16zM11.25 2h1.5v5.2l1.7-1.7 1.06 1.06L12 10.06 8.49 6.56 9.55 5.5l1.7 1.7z';
   const ICON_BACK = 'M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z';
+  const ICON_HEART = 'M12 20.4C6.6 16.7 2.6 13 2.6 8.9a4.7 4.7 0 0 1 4.7-4.7c1.9 0 3.6 1 4.7 2.7 1.1-1.7 2.8-2.7 4.7-2.7a4.7 4.7 0 0 1 4.7 4.7c0 4.1-4 7.8-9.4 11.5z';
   const ICON_CLOSE = 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z';
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1035,11 +1036,11 @@
     const art = job.kind === 'multi' ? (job.artists[0] && job.artists[0].image) : job.artist.image;
     if (art) img.src = art;
     const meta = el('div', 'hl-dd-hero-meta');
-    let line = summary(job);
-    if (job.kind === 'dive') line += ` · ${plural(r.checked, 'song')} checked on ${plural(r.releases, 'release')} · ${r.alreadyLiked} already liked${r.duplicates ? ` · ${plural(r.duplicates, 'copy', 'copies')} of songs you have skipped` : ''}`;
-    if (job.kind === 'dip' && r.owned && r.owned.length) line += ` · you already have ${r.owned.length}`;
-    if (job.kind === 'multi') line += ` · ${r.sets.map((x) => `${x.name} ${x.count}`).join(', ')}`;
-    meta.append(el('p', 'hl-dd-sub', line));
+    let detail = '';
+    if (job.kind === 'dive') detail = `${plural(r.checked, 'song')} checked on ${plural(r.releases, 'release')}. ${r.alreadyLiked} already liked${r.duplicates ? `, ${plural(r.duplicates, 'copy', 'copies')} of songs you have skipped` : ''}.`;
+    if (job.kind === 'dip') detail = r.owned && r.owned.length ? `Most played first. You already have ${r.owned.length}.` : 'Most played first.';
+    if (job.kind === 'multi') detail = r.sets.map((x) => `${x.name}: ${x.count}`).join(' · ');
+    meta.append(el('p', 'hl-dd-hero-main', summary(job)), el('p', 'hl-dd-hero-detail', detail));
     hero.append(img, meta);
     s.append(hero);
     if (!r.tracks.length) {
@@ -1050,19 +1051,31 @@
     const owned = new Set(r.owned || []);
     const status = el('p', 'hl-dd-muted');
     status.setAttribute('role', 'status');
+    const list = el('div', 'hl-dd-tracks');
     const actions = el('div', 'hl-actions hl-dd-actions');
     const count = () => r.tracks.filter((t) => picked.has(t.id)).map((t) => t.id);
-    const busy = (on) => actions.querySelectorAll('button').forEach((b) => (b.disabled = on || !count().length));
-    const like = button(`Like ${count().length}`, async () => {
+    // Like counts only what you don't have yet ("Like 16" with 7 already liked, Joseph).
+    const toLike = () => count().filter((id) => !owned.has(id));
+    const likeLabel = () => (toLike().length ? `Like ${toLike().length}` : 'All liked');
+    const busy = (on) => {
+      make.disabled = on || !count().length;
+      like.disabled = on || !toLike().length;
+      like.textContent = likeLabel();
+    };
+    const like = button(likeLabel(), async () => {
       busy(true);
       status.textContent = 'Liking…';
       try {
-        const ids = count().filter((id) => !owned.has(id));
+        const ids = toLike();
         await likeAll(ids);
         ids.forEach((id) => owned.add(id));
         r.owned = [...owned];
         saveJobs();
         status.textContent = `Liked ${plural(ids.length, 'song')}.`;
+        for (const id of ids) {
+          const row = list.querySelector(`[data-id="${id}"]`);
+          if (row && !row.querySelector('.hl-dd-owned')) row.append(ownedHeart());
+        }
       } catch (err) {
         status.textContent = err.quota ? 'Your Spotify app has used up its quota for now.' : `Couldn't like them (${err.message}).`;
       }
@@ -1088,8 +1101,8 @@
       busy(false);
     }, 'hl-btn hl-btn-primary');
     actions.append(make, like);
+    busy(false);
     s.append(actions, status);
-    const list = el('div', 'hl-dd-tracks');
     for (const t of r.tracks) {
       const row = el('label', 'hl-dd-track');
       const box = el('input', 'hl-dd-check');
@@ -1099,7 +1112,6 @@
         if (box.checked) picked.add(t.id);
         else picked.delete(t.id);
         job.picked = [...picked];
-        like.textContent = `Like ${count().length}`;
         busy(false);
       });
       const timg = el('img', 'hl-dd-art');
@@ -1108,10 +1120,20 @@
       const text = el('span', 'hl-dd-track-text');
       text.append(el('span', 'hl-dd-name', t.name), el('span', 'hl-dd-sub', [t.artists.join(', '), t.album, t.year].filter(Boolean).join(' · ')));
       row.append(box, timg, text);
-      if (owned.has(t.id)) row.append(el('span', 'hl-dd-owned', '♥'));
+      row.dataset.id = t.id;
+      if (owned.has(t.id)) row.append(ownedHeart());
       list.append(row);
     }
     s.append(list);
+  }
+
+  /** Heartline's own filled heart: already in your Liked Songs. */
+  function ownedHeart() {
+    const h = el('span', 'hl-dd-owned');
+    h.setAttribute('role', 'img');
+    h.setAttribute('aria-label', 'In your Liked Songs');
+    h.append(icon(ICON_HEART));
+    return h;
   }
 
   function startArtist(kind, artist) {
