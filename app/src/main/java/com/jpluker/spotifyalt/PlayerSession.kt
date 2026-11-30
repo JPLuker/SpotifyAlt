@@ -373,7 +373,7 @@ object PlayerSession {
                 }
                 "hello" -> Log.i(TAG, "Heartline connected")
                 // Heartline's own play / next / previous buttons: the same path as the notification.
-                "media" -> json.optString("action").takeIf { it in setOf("toggle", "next", "previous") }?.let { a ->
+                "media" -> json.optString("action").takeIf { it in setOf("play", "pause", "toggle", "next", "previous") }?.let { a ->
                     main.post { command(a) }
                 }
                 "back" -> {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.19] — 2026-11-29
+### Changed
+- Shared page script update for Android: play / pause asks for the right one from Spotify's button (with Spotify's button as a fallback), and the loading screen starts centred (no desktop change).
+
 ## [0.3.18] — 2026-11-29
 ### Changed
 - Shared page script update for Android: closing the queue or devices panel no longer flashes the Now Playing view (no desktop change).

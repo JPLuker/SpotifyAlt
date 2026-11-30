@@ -581,13 +581,24 @@ test('in the Android app, play / next go through the app\'s media controls, and 
     if (e.data && e.data.source === 'heartline-page' && e.data.type === 'media') sent.push(e.data.action);
   });
   let spotifyClicks = 0;
-  d.querySelector('[data-testid="control-button-playpause"]').addEventListener('click', () => spotifyClicks++);
+  const spotifyPlay = d.querySelector('[data-testid="control-button-playpause"]');
+  spotifyPlay.setAttribute('aria-label', 'Play');
+  spotifyPlay.addEventListener('click', () => spotifyClicks++);
   d.querySelector('#hl-mini .hl-pbtn-play').click();
   d.querySelector('#hl-mini [aria-label="Next"]').click();
+  await tick(100);
+  spotifyPlay.setAttribute('aria-label', 'Pause'); // the app's media controls started it
   await tick(1400);
-  assert.deepEqual(sent, ['toggle', 'next']);
-  assert.equal(spotifyClicks, 0, 'not Spotify\'s hidden button');
-  assert.match(w.__heartline.diagnosticText(), /control: toggle: app; playing/);
+  assert.deepEqual(sent, ['play', 'next'], 'paused, so the page asks for play, not a toggle');
+  assert.equal(spotifyClicks, 0, 'not Spotify\'s hidden button when the app worked');
+  assert.match(w.__heartline.diagnosticText(), /control: play: app; playing false -> true/);
+
+  // Playing now, so the next tap asks for pause; if nothing changes, Spotify's button is pressed once.
+  d.querySelector('#hl-mini .hl-pbtn-play').click();
+  await tick(1400);
+  assert.deepEqual(sent, ['play', 'next', 'pause']);
+  assert.equal(spotifyClicks, 1, 'fallback: Spotify\'s button');
+  assert.match(w.__heartline.diagnosticText(), /control: pause: app; playing true -> true, pressed Spotify's button/);
 });
 
 test('player: the song opens its album, the artist opens the artist; the cover is the song\'s own', async () => {

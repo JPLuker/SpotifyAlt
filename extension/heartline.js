@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.18';
+  const VERSION = '0.3.19';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1894,14 +1894,24 @@
   // there's no media session yet. Elsewhere: Spotify's button. Each press is logged.
   function transport(action) {
     const before = readPlayer().playing;
+    const selector = action === 'toggle' ? SEL.playPause : action === 'next' ? SEL.next : SEL.previous;
+    // Play / pause is decided here, from what Spotify's button shows. The app used to guess from
+    // its own copy of the state, and when that drifted every tap asked for what was already
+    // happening ("The play buttons are broken again", Joseph).
+    const sent = action === 'toggle' ? (before ? 'pause' : 'play') : action;
     if (ANDROID && IN_APP) {
-      window.postMessage({ source: 'heartline-page', type: 'media', action }, window.location.origin);
+      window.postMessage({ source: 'heartline-page', type: 'media', action: sent }, window.location.origin);
     } else {
-      clickControl(action === 'toggle' ? SEL.playPause : action === 'next' ? SEL.next : SEL.previous);
+      clickControl(selector);
     }
     setTimeout(() => {
+      let fallback = '';
+      // Nothing changed through the app's media controls: press Spotify's own button once.
+      if (ANDROID && IN_APP && action === 'toggle' && readPlayer().playing === before) {
+        fallback = clickControl(selector) ? ', pressed Spotify\'s button' : ', Spotify\'s button not pressable';
+      }
       const btn = document.querySelector(SEL.playPause);
-      note('control', `${action}: ${ANDROID && IN_APP ? 'app' : 'page'}; playing ${before} -> ${readPlayer().playing} (Spotify's button ${btn ? `"${btn.getAttribute('aria-label')}"${btn.disabled ? ' disabled' : ''}` : 'missing'}, media ${navigator.mediaSession ? navigator.mediaSession.playbackState : 'none'})`);
+      note('control', `${sent}: ${ANDROID && IN_APP ? 'app' : 'page'}; playing ${before} -> ${readPlayer().playing}${fallback} (Spotify's button ${btn ? `"${btn.getAttribute('aria-label')}"${btn.disabled ? ' disabled' : ''}` : 'missing'}, media ${navigator.mediaSession ? navigator.mediaSession.playbackState : 'none'})`);
       renderPlayer();
     }, 1200);
   }
@@ -2912,6 +2922,12 @@
       const boot = document.createElement('div');
       boot.id = 'hl-boot';
       boot.setAttribute('aria-hidden', 'true');
+      // Sized to the screen, not the page: until Spotify's page gets its phone viewport, it's
+      // laid out wider than the screen and "centred" landed in the bottom right (Joseph).
+      if (window.screen && screen.width && screen.height) {
+        boot.style.setProperty('--hl-boot-w', `${screen.width}px`);
+        boot.style.setProperty('--hl-boot-h', `${screen.height}px`);
+      }
       document.documentElement.appendChild(boot);
     }
     applySettings();

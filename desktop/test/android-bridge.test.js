@@ -110,9 +110,10 @@ test('play / next / previous from Heartline\'s player go to the app; nothing els
   const { w, ports } = setup();
   fromPage(w, { source: 'heartline-page', type: 'media', action: 'toggle' });
   fromPage(w, { source: 'heartline-page', type: 'media', action: 'next' });
+  fromPage(w, { source: 'heartline-page', type: 'media', action: 'pause' });
   fromPage(w, { source: 'heartline-page', type: 'media', action: 'rm -rf' });
   fromPage(w, { source: 'heartline-page', type: 'back', root: true });
   await tick();
-  assert.deepEqual(ports[0].sent.filter((m) => m.type === 'media').map((m) => m.action), ['toggle', 'next']);
+  assert.deepEqual(ports[0].sent.filter((m) => m.type === 'media').map((m) => m.action), ['toggle', 'next', 'pause']);
   assert.deepEqual(ports[0].sent.filter((m) => m.type === 'back').map((m) => m.root), [true]);
 });
