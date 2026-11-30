@@ -344,3 +344,13 @@ test('the artist\'s name comes from Spotify by id, not the page\'s "Listen to J.
   assert.ok(job.artist.checked, 'checked by id');
   assert.equal(new URL(urls[0]).searchParams.get('artist'), 'J. Cole');
 });
+
+test('the DeepDive screen sits above Heartline\'s Home and Library (on Home it was covered)', () => {
+  const css = fs.readFileSync(path.join(root, 'extension', 'heartline.css'), 'utf8');
+  const z = (re) => Number((css.match(re) || [])[1]);
+  const screens = z(/html\.hl-screens \.hl-screen:not\(\[hidden\]\) \{[^}]*z-index: (\d+)/);
+  const dd = z(/html\.hl-screens #hl-dd\.hl-screen:not\(\[hidden\]\) \{[^}]*z-index: (\d+)/);
+  assert.ok(screens > 0 && dd > screens, `DeepDive ${dd} over Home and Library ${screens}`);
+  const mini = z(/html\.hl-mini-on #hl-mini \{[^}]*z-index: (\d+)/) || 40;
+  assert.ok(dd < mini, 'still under the mini player');
+});

@@ -1647,6 +1647,13 @@ html.hl-popover-open #hl-library {
    heartline-deepdive.js: the DeepDive screen (an .hl-screen like Library), the progress chip
    under the top bar, and Dip / Dive beside Follow on artist pages. Heartline's look. */
 
+/* Above Heartline's Home and Library (same level, z 3): on Home, #hl-home could be added after
+   it and covered it, so the button lit up and nothing opened (Joseph, 0.5.22). Opening Library
+   or tapping Home closes DeepDive's screen anyway. */
+html.hl-screens #hl-dd.hl-screen:not([hidden]) {
+  z-index: 4;
+}
+
 .hl-dd-step {
   margin: 0 0 4px;
   padding: 12px;

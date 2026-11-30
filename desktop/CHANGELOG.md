@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.33] — 2026-11-30
+### Fixed
+- Shared CSS for Android's DeepDive: its screen sits above Heartline's Home (on Home the button lit up and nothing showed). No desktop change.
+
 ## [0.3.32] — 2026-11-30
 ### Changed
 - Shared CSS for Android's DeepDive button: it shows DeepDive's own logo (Joseph's artwork, resized). No desktop change.
