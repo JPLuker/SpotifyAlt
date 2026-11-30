@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.25';
+  const VERSION = '0.3.26';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -570,8 +570,15 @@
   // What it's playing from (a playlist, album, Liked Songs…): player_state.context_uri, with
   // the name Spotify gives it in context_metadata when there is one.
   let playerContext = null;
+  // Where the song was, as the player last said (position_as_of_timestamp at timestamp).
+  let playerPosition = null;
   function notePlayerState(ps) {
     if (ps && typeof ps.is_paused === 'boolean') playerPlaying = !ps.is_paused && ps.is_playing !== false;
+    const pos = ps ? Number(ps.position_as_of_timestamp) : NaN;
+    const at = ps ? Number(ps.timestamp) : NaN;
+    if (Number.isFinite(pos) && pos >= 0) {
+      playerPosition = { ms: pos, at: Number.isFinite(at) ? at : Date.now(), paused: ps.is_paused === true, dur: Number(ps.duration) || 0 };
+    }
     if (ps && typeof ps.context_uri === 'string' && /^spotify:[a-z]+:/.test(ps.context_uri)) {
       const md = ps.context_metadata && typeof ps.context_metadata === 'object' ? ps.context_metadata : {};
       const name = [md.context_description, md.title].find((v) => typeof v === 'string' && v.trim());
@@ -826,6 +833,15 @@
   // Moves playback to this page's player and plays (Web API "transfer playback"). The Web API
   // names devices its own way, so this page's player is found in its device list by id, else
   // by the name Spotify Connect gave it.
+  /** Where the song should be now (ms), from the player's last word. */
+  function expectedPositionMs() {
+    const p = playerPosition;
+    if (!p) return 0;
+    let ms = p.paused ? p.ms : p.ms + Math.max(0, Date.now() - p.at);
+    if (p.dur > 0) ms = Math.min(ms, p.dur - 1000);
+    return Math.max(0, Math.round(ms));
+  }
+
   let movingHere = false;
   async function playHere(reason) {
     if (movingHere) return false;
@@ -839,9 +855,16 @@
       const me = list.find((d) => d && isSelf(d.id)) ||
         list.find((d) => d && !d.is_active && myName && d.name === myName);
       if (!me) throw new Error(`this player not in the device list (${list.length} devices)`);
+      // Moving away from a player that's gone (the last Heartline, before an update) started the
+      // song over (Joseph: "40 seconds in from the beginning"), so go back to where it was.
+      const resumeAt = expectedPositionMs();
       await webApi('https://api.spotify.com/v1/me/player', 'PUT', { device_ids: [me.id], play: true });
       connect.active = connect.self;
-      note('control', `${reason}: moved playback here from "${from}"`);
+      if (resumeAt > 3000) {
+        await new Promise((r) => setTimeout(r, 1200));
+        await webApi(`https://api.spotify.com/v1/me/player/seek?position_ms=${resumeAt}&device_id=${encodeURIComponent(me.id)}`, 'PUT').catch(() => {});
+      }
+      note('control', `${reason}: moved playback here from "${from}"${resumeAt > 3000 ? ` at ${clock(resumeAt / 1000)}` : ''}`);
       return true;
     } catch (err) {
       note('control', `${reason}: couldn't move playback here from "${from}" (${err && err.message})`);
@@ -1318,7 +1341,7 @@
     return [
       `Heartline ${VERSION} ${ANDROID ? 'android' : IN_APP ? 'desktop app' : 'browser'}`,
       `UA: ${navigator.userAgent}`,
-      `Page: ${location.pathname}  width: ${window.innerWidth}px`,
+      `Page: ${location.pathname}  width: ${window.innerWidth}px (screen ${window.screen ? screen.width : '?'}px, viewport tag fixed ${viewportFixes}×)`,
       `Signed in: ${document.querySelector('[data-testid="login-button"]') ? 'no' : 'yes'}`,
       `Spotify hooks: ${hookText()}`,
       `Connect: ${connectText()}`,
@@ -3050,6 +3073,30 @@
   }
 
   /** The Back button (from the app): close what's open, else back a page; at Home, say so. */
+  // Phone: one tap on a song plays it, like the official app. Spotify's site selects on a tap
+  // and plays on a double tap (Joseph: "I have to double tap to select a song"). The heart, the
+  // ••• menu and other buttons keep their own taps; links in the row (title, artist) play too.
+  const ROW_PLAY = 'button[aria-label^="Play "], button[aria-label^="Pause "]';
+  function onRowTap(e) {
+    if (!PHONE() || e.defaultPrevented || e.button > 0) return;
+    const target = e.target && e.target.nodeType === 1 ? e.target : e.target && e.target.parentElement;
+    const row = target && target.closest(SEL.row);
+    if (!row) return;
+    if (target.closest('button, [role="button"], input, label, [contenteditable]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const play = row.querySelector(ROW_PLAY);
+    if (play && /^pause /i.test(play.getAttribute('aria-label') || '')) return; // already this song
+    if (play) {
+      play.click();
+    } else {
+      // No play button found: Spotify's own double tap.
+      row.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, view: window }));
+    }
+    note('control', `row tap: ${play ? 'pressed the row\'s play' : 'double tap'}`);
+  }
+  document.addEventListener('click', onRowTap, true);
+
   function goBack() {
     const root = document.documentElement;
     const reply = (atRoot) => window.postMessage({ source: 'heartline-page', type: 'back', root: atRoot }, window.location.origin);
@@ -3100,9 +3147,36 @@
       meta = document.createElement('meta');
       meta.id = 'hl-viewport';
       meta.name = 'viewport';
-      head.appendChild(meta);
     }
-    meta.content = 'width=device-width, initial-scale=1';
+    // The last viewport tag wins: ours stays last, and any other one says the same, so a tag
+    // Spotify adds or redraws later can't put the page back at desktop width (Joseph: "scaling
+    // was broken on launch").
+    for (const other of head.querySelectorAll('meta[name="viewport"]')) {
+      if (other !== meta && other.content !== VIEWPORT) other.content = VIEWPORT;
+    }
+    if (meta.content !== VIEWPORT) meta.content = VIEWPORT;
+    if (meta.parentNode !== head || head.lastElementChild !== meta) head.appendChild(meta);
+    if (!viewportWatch) {
+      viewportWatch = new MutationObserver(() => {
+        const m = document.getElementById('hl-viewport');
+        const others = [...head.querySelectorAll('meta[name="viewport"]')].some((o) => o !== m && o.content !== VIEWPORT);
+        if (!m || !m.isConnected || others || m.content !== VIEWPORT) {
+          viewportFixes += 1;
+          applyViewport();
+        }
+      });
+      viewportWatch.observe(head, { childList: true, subtree: true, attributes: true, attributeFilter: ['content'] });
+    }
+  }
+
+  const VIEWPORT = 'width=device-width, initial-scale=1';
+  let viewportWatch = null;
+  let viewportFixes = 0;
+
+  /** The page is laid out at the phone's width (not Spotify's desktop width). */
+  function phoneWidth() {
+    const sw = window.screen && screen.width;
+    return !sw || window.innerWidth <= sw + 2;
   }
 
   function applySettings() {
@@ -3251,7 +3325,9 @@
     const signedOut = !!document.querySelector('[data-testid="login-button"]');
     const homeReady = !(settings.heartlineHome && location.pathname === '/') ||
       !!(screens && !screens.home.hidden && screens.home.querySelector('.hl-tile:not(.hl-tile-placeholder)'));
-    const ready = main && (signedOut || (hasFlag('hl-mini-on') && homeReady));
+    // Also wait for the phone's width: Heartline's screens drawn at desktop width showed at half
+    // size in the corner (Joseph, 2026-11-30).
+    const ready = main && phoneWidth() && (signedOut || (hasFlag('hl-mini-on') && homeReady));
     if (ready || elapsed > 10000 || !PHONE()) flag('hl-booting', false);
   }
 

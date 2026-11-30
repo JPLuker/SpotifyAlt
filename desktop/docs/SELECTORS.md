@@ -9,6 +9,7 @@ Everything Heartline relies on in Spotify's web player. When Spotify changes som
 | What | Where we find it | If it breaks |
 |---|---|---|
 | Spotify's own save button | `button[aria-label="Add to Liked Songs"]`, `button[aria-label="Add to playlist"]` | No hearts. Spotify's button stays (safe). English labels only. |
+| One-tap play (phone) | In a `[data-testid="tracklist-row"]`, the row's `button[aria-label^="Play "]` (hidden with the index column); without one, a `dblclick` on the row. Buttons in the row keep their own taps | Back to Spotify's double tap. |
 | Song rows | `[data-testid="tracklist-row"]` with a link containing `/track/<id>` | No hearts in lists. |
 | Now playing bar | `[data-testid="now-playing-widget"]` or (live, 2026-11-29) `now-playing-widget-v2`, link `a[data-testid="context-link"]` (`?uri=spotify:track:…`) | No heart in the bar. |
 | Current song at start-up | The page's `connect-state/v1/…` answer (`player_state.track.uri`), read as it arrives, before anything plays | Spotify's + shows until you press play. |

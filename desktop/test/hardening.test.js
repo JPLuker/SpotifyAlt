@@ -93,7 +93,7 @@ const SELF = 'hobs_0123456789abcdef0123456789abcdef';
 const PHONE_APP = {
   active_device_id: 'phoneapp1',
   devices: { phoneapp1: { name: 'Pixel 9' }, [SELF]: { name: 'Web Player (Firefox)' } },
-  player_state: { is_playing: true, is_paused: true, track: { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', metadata: {} } },
+  player_state: { is_playing: true, is_paused: true, position_as_of_timestamp: '40000', timestamp: String(Date.now()), duration: '175000', track: { uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC', metadata: {} } },
 };
 
 async function signedInWith(w) {
@@ -116,7 +116,11 @@ test('the official app is playing: play in Heartline moves playback here instead
   assert.ok(put, 'transfer sent');
   assert.deepEqual(JSON.parse(put.body), { device_ids: ['web-id'], play: true });
   assert.deepEqual(ran, [], 'the official app was not pressed by remote');
-  assert.match(w.__heartline.diagnosticText(), /moved playback here from "Pixel 9"/);
+  await tick(1400);
+  const seek = w.__calls.find((c) => c.url.startsWith('https://api.spotify.com/v1/me/player/seek'));
+  assert.ok(seek, 'goes back to where the song was');
+  assert.match(seek.url, /position_ms=40000&device_id=web-id/);
+  assert.match(w.__heartline.diagnosticText(), /moved playback here from "Pixel 9" at 0:40/);
   assert.match(w.__heartline.diagnosticText(), /Connect: playing here/);
 });
 

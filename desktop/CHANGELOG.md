@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.26] — 2026-11-30
+### Changed
+- Android: Heartline's phone viewport tag stays the last one and any other says the same, so the page can't go back to desktop width at launch; the loading screen waits for phone width (10 s at most).
+- Moving playback here goes back to where the song was (it started over after an update).
+- Android: one tap on a song plays it, like the official app (Spotify's site plays on a double tap); the heart and ••• keep their own taps.
+
 ## [0.3.25] — 2026-11-30
 ### Changed
 - Shared page script update for Android: the top bar's Home and search match Library and Settings (48 px circles, same distance from the edge, same gap, measured on the page); diagnostics show a `Top bar:` line (no desktop change).

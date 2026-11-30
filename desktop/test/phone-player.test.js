@@ -702,3 +702,63 @@ test('player: an album not in your Library uses Spotify\'s name; nothing known, 
   await tick(600);
   assert.ok(none.d.querySelector('#hl-sheet .hl-sheet-from').hidden);
 });
+
+test('launch: a viewport tag Spotify adds later can\'t put the page back at desktop width', async () => {
+  const { w, d } = setup();
+  await tick();
+  const spotify = d.createElement('meta');
+  spotify.name = 'viewport';
+  spotify.content = 'width=1024';
+  d.head.appendChild(spotify);
+  await tick(20);
+  const tags = [...d.head.querySelectorAll('meta[name="viewport"]')];
+  assert.equal(tags[tags.length - 1].id, 'hl-viewport', 'ours is last');
+  for (const t of tags) assert.equal(t.content, 'width=device-width, initial-scale=1');
+  d.getElementById('hl-viewport').remove();
+  await tick(20);
+  assert.ok(d.getElementById('hl-viewport'), 'put back when removed');
+  assert.match(w.__heartline.diagnosticText(), /viewport tag fixed [1-9]\d*×/);
+});
+
+const ROWS = HOME.replace('<div class="content" id="home-sections">', `<div id="rows">
+  <div data-testid="tracklist-row" role="row" id="row1">
+    <div role="gridcell" class="idx"><span>1</span><button aria-label="Play Heartache by J. Cole" class="rowplay">▶</button></div>
+    <div role="gridcell"><a href="/track/AAAAAAAAAAAAAAAAAAAAAA" class="title">Heartache</a><a href="/artist/JC" class="artist">J. Cole</a></div>
+    <div role="gridcell"><button aria-label="Add to Liked Songs" class="save">+</button><span>3:01</span><button data-testid="more-button" aria-label="More options">…</button></div>
+  </div>
+  <div data-testid="tracklist-row" role="row" id="row2"><div role="gridcell"><a href="/track/BBBBBBBBBBBBBBBBBBBBBB">No button</a></div></div>
+</div><div class="content" id="home-sections">`);
+
+test('phone: one tap on a song plays it (the title, the artist, the row); the heart and ••• keep their taps', async () => {
+  const { w, d } = setup({ html: ROWS });
+  await tick();
+  let plays = 0;
+  let dbl = 0;
+  let more = 0;
+  d.querySelector('#row1 .rowplay').addEventListener('click', () => plays++);
+  d.querySelector('#row1 [data-testid="more-button"]').addEventListener('click', () => more++);
+  d.getElementById('row2').addEventListener('dblclick', () => dbl++);
+  const path = w.location.pathname;
+  d.querySelector('#row1 .title').click();
+  d.querySelector('#row1 .artist').click();
+  d.querySelector('#row1 [role="gridcell"]:nth-child(2)').click();
+  assert.equal(plays, 3);
+  assert.equal(w.location.pathname, path, 'the links don\'t navigate away');
+  d.querySelector('#row1 [data-testid="more-button"]').click();
+  assert.equal(more, 1);
+  assert.equal(plays, 3, '••• doesn\'t play');
+  d.querySelector('#row2 a').click();
+  assert.equal(dbl, 1, 'no play button: Spotify\'s double tap');
+  d.querySelector('#row1 .rowplay').setAttribute('aria-label', 'Pause Heartache by J. Cole');
+  d.querySelector('#row1 .title').click();
+  assert.equal(plays, 3, 'the playing song isn\'t restarted');
+});
+
+test('desktop: a click on a song row is Spotify\'s own (select)', async () => {
+  const { d } = setup({ html: ROWS, platform: 'linux' });
+  await tick();
+  let plays = 0;
+  d.querySelector('#row1 .rowplay').addEventListener('click', () => plays++);
+  d.querySelector('#row1 [role="gridcell"]:nth-child(2)').click();
+  assert.equal(plays, 0);
+});
