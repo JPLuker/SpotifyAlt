@@ -317,7 +317,8 @@ test('the notification\'s "open" shows that result', async () => {
   dd.start('dive', { artist: ARTIST });
   const job = await done(dd);
   assert.equal(job.status, 'done', job.error);
-  const n = toApp.find((m) => m.action === 'notify');
+  // postMessage delivers later than the job's status changes: wait for it rather than race it.
+  const n = await until(() => toApp.find((m) => m.action === 'notify'), 5000).catch(() => null);
   assert.ok(n, 'asks the app for a notification');
   assert.equal(n.title, 'J. Cole Dive');
   assert.equal(n.text, "1 song you don't have");

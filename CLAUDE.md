@@ -60,6 +60,7 @@ Android toolchain: AGP 9.1.1 (built-in Kotlin), Kotlin compiler 2.4.21, Gradle 9
 - **DeepDive never uses the web player's sign-in.** Its requests go out on the user's own Client ID (Joseph's call), so a dive can't slow down the player or the hearts.
 - **When a Spotify lookup fails, show Spotify's own button.** Never guess a heart state. `♡` = not in Liked Songs, `♥` = in Liked Songs, never "in some playlist".
 - **Smoke test before every push** that touches `desktop/` or `extension/`. CI runs it with Widevine required.
+- **Gate the push on the commands' exit codes**, never on piped output: `npm test | grep …` succeeds when grep does, which pushed 0.5.25 with a failing test (2026-11-30). Use `if npm test > /tmp/t.txt 2>&1 && npm run smoke …; then git push; fi`.
 
 ## Deviations
 - **Two products in one repo.** Desktop tags are `desktop-v<version>`; Android keeps its own. "Latest release" on GitHub can only point at one of them; desktop releases take it when published as tested.

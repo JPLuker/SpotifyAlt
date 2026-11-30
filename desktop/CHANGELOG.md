@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.36] — 2026-11-30
+### Fixed
+- Tests only: the DeepDive notification test waits for the page's message instead of racing it (failed under load; 0.3.35 was pushed with it failing because the push was gated on a filtered output, not the test's exit code).
+
 ## [0.3.35] — 2026-11-30
 ### Fixed
 - Shared CSS for Android's DeepDive: artist photos show the artist's initial until they load (no broken outline). No desktop change.
