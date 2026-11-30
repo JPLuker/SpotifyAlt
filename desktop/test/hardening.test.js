@@ -143,3 +143,51 @@ test('when Spotify\'s device list doesn\'t name this page, play stays on the nor
   assert.ok(!w.__calls.some((c) => c.url.startsWith('https://api.spotify.com/v1/me/player')), 'no transfer');
   assert.deepEqual(ran, ['play'], 'the normal play path');
 });
+
+test('the notification gets Heartline\'s playing state and position, not the media session\'s stale one', async () => {
+  const dom = new JSDOM(`<!doctype html><html><body><div data-testid="root"><div>
+    <div id="global-nav-bar"><button data-testid="home-button">H</button></div><div id="main-view"></div>
+    <footer><button data-testid="control-button-playpause" aria-label="Pause">II</button>
+    <div data-testid="playback-position">0:49</div><div data-testid="playback-duration">2:55</div></footer>
+  </div></div></body></html>`, { url: 'https://open.spotify.com/', runScripts: 'outside-only' });
+  const w = dom.window;
+  windows.push(w);
+  w.__HEARTLINE_PLATFORM__ = 'android';
+  w.__HEARTLINE_APP__ = true;
+  // What Joseph's phone had after the refresh: the media session still said paused.
+  Object.defineProperty(w.navigator, 'mediaSession', {
+    value: { metadata: { title: 'Get Over It', artist: 'People R Ugly', album: '', artwork: [] }, playbackState: 'paused', setActionHandler() {} },
+    configurable: true,
+  });
+  w.fetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({}), clone() { return this; } });
+  const states = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-page' && e.data.type === 'state') states.push(e.data.state);
+  });
+  w.eval(SCRIPT);
+  await tick(1300);
+  const last = states[states.length - 1];
+  assert.ok(last, 'state sent');
+  assert.equal(last.playing, true);
+  assert.equal(last.positionMs, 49000);
+  assert.equal(last.durationMs, 175000);
+  assert.equal(last.title, 'Get Over It');
+  const count = states.length;
+  await tick(1100);
+  assert.equal(states.length, count, 'not resent every second for the clock alone');
+});
+
+test('opening the app after a while refreshes the page, unless music is playing here', async () => {
+  const { w, command } = setup({ playing: false });
+  await w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  command('resume:1200000');
+  await tick(100);
+  assert.match(w.__heartline.diagnosticText(), /back after 20 min: refreshing Spotify's page/);
+
+  const playing = setup({ playing: true });
+  await playing.w.fetch('https://gew4-spclient.spotify.com/connect-state/v1/devices/hobs_x', { method: 'PUT', body: '{}' });
+  await tick(20);
+  playing.command('resume:1200000');
+  await tick(100);
+  assert.match(playing.w.__heartline.diagnosticText(), /back after 20 min: music playing here, no refresh/);
+});

@@ -24,6 +24,8 @@ data class PlayerState(
             val uri = str("uri", 64).takeIf { TRACK_URI.matches(it) }
             val art = str("artwork", 1000).takeIf { it.startsWith("https://") }
             val liked = json.opt("liked") as? Boolean
+            // -1 (or missing) = the page can't read it; keep what GeckoView's media session said.
+            fun ms(key: String, old: Long) = json.optLong(key, -1L).takeIf { it in 0L..86_400_000L } ?: old
             return previous.copy(
                 title = str("title", 300),
                 artist = str("artist", 300),
@@ -32,6 +34,8 @@ data class PlayerState(
                 playing = json.optBoolean("playing", previous.playing),
                 uri = uri,
                 liked = liked,
+                positionMs = ms("positionMs", previous.positionMs),
+                durationMs = ms("durationMs", previous.durationMs),
             )
         }
     }

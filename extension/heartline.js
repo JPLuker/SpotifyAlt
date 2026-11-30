@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.22';
+  const VERSION = '0.3.23';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -112,6 +112,24 @@
   // Joseph's phone) and play went to the official app. Reloading Spotify's page signs it back in
   // as a player; at most once every 5 minutes, so it can't loop.
   const RELOADED_KEY = 'heartline.reloadedAt';
+
+  // The app was opened again after a while (10 minutes or more): refresh Spotify's page so it's
+  // signed in as a player before you press play, unless music is playing here right now.
+  function refreshOnReturn(awayMs) {
+    const minutes = Math.round(awayMs / 60000);
+    if (readPlayer().playing && !playingElsewhere()) {
+      note('player', `back after ${minutes} min: music playing here, no refresh`);
+      return false;
+    }
+    try {
+      sessionStorage.setItem(RELOADED_KEY, String(Date.now()));
+    } catch (err) {
+      // still refresh: this is one tap of yours, not a loop
+    }
+    note('player', `back after ${minutes} min: refreshing Spotify's page`);
+    setTimeout(() => location.reload(), 50);
+    return true;
+  }
   function recoverPlayer(reason) {
     const text = String((reason && reason.message) || reason || '');
     if (!/no such device/i.test(text)) return;
@@ -3041,22 +3059,40 @@
     const art = meta && Array.isArray(meta.artwork) && meta.artwork.length
       ? meta.artwork[meta.artwork.length - 1].src
       : '';
+    // Playing / paused and the position come from what Heartline's own player shows (Spotify's
+    // button, then the player's data). The media session's playbackState went stale after a
+    // refresh or a move from the official app: the notification said paused at 0:00 while the
+    // song played (Joseph, 2026-11-30).
+    const p = readPlayer();
     return {
-      title: meta ? String(meta.title || '') : '',
-      artist: meta ? String(meta.artist || '') : '',
+      title: meta && meta.title ? String(meta.title) : p.title,
+      artist: meta && meta.artist ? String(meta.artist) : p.artist,
       album: meta ? String(meta.album || '') : '',
       artwork: typeof art === 'string' && art.startsWith('https://') ? art : '',
-      playing: ms ? ms.playbackState === 'playing' : false,
+      playing: !!p.playing,
+      positionMs: p.pos !== null && Number.isFinite(p.pos) ? Math.round(p.pos * 1000) : -1,
+      durationMs: p.dur !== null && Number.isFinite(p.dur) ? Math.round(p.dur * 1000) : -1,
       uri: uri || '',
       liked: uri && saved.has(uri) ? saved.get(uri) : null,
     };
   }
 
+  // Sent when something changes. The position alone ticks every second, and the notification
+  // runs its own clock, so it's only resent when it jumps (a seek) by more than 3 s.
+  let lastSent = null;
   function postState() {
     const state = readState();
-    const json = JSON.stringify(state);
-    if (json === lastStateJson) return;
+    const { positionMs, ...rest } = state;
+    const json = JSON.stringify(rest);
+    const now = Date.now();
+    let jumped = false;
+    if (lastSent && positionMs >= 0 && lastSent.positionMs >= 0) {
+      const expected = lastSent.positionMs + (lastSent.playing ? now - lastSent.at : 0);
+      jumped = Math.abs(positionMs - expected) > 3000;
+    }
+    if (json === lastStateJson && !jumped) return;
     lastStateJson = json;
+    lastSent = { positionMs, playing: state.playing, at: now };
     window.postMessage({ source: 'heartline-page', type: 'state', state }, window.location.origin);
   }
 
@@ -3070,6 +3106,7 @@
   }
 
   async function runCommand(command) {
+    if (/^resume:\d+$/.test(command)) return refreshOnReturn(Number(command.slice(7)));
     switch (command) {
       case 'playpause':
         // From the notification: same rule as Heartline's own button.

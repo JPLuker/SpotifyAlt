@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.23] — 2026-11-30
+### Changed
+- Android: opening the app after 10 minutes or more away refreshes Spotify's page so Heartline is signed in as a player before you press play (not while music plays here).
+- The app's now-playing state (Android notification, desktop tray) takes playing / paused and the position from Heartline's player instead of the media session's, which went stale after a refresh.
+
 ## [0.3.22] — 2026-11-30
 ### Changed
 - When another Spotify player is active (the official app on the same phone, say), play and next in Heartline move playback to Heartline instead of remote-controlling the other player. Pause still pauses it.

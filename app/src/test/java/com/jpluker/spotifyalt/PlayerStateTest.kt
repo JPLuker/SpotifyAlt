@@ -32,6 +32,17 @@ class PlayerStateTest {
         assertNull(t.liked)
     }
 
+    @Test fun positionFromThePage() {
+        val s = PlayerState.fromExtension(JSONObject("""{"playing":true,"positionMs":49000,"durationMs":175000}"""), PlayerState())
+        assertEquals(true, s.playing)
+        assertEquals(49000L, s.positionMs)
+        assertEquals(175000L, s.durationMs)
+        // -1 = the page couldn't read it: keep what the media session said.
+        val t = PlayerState.fromExtension(JSONObject("""{"positionMs":-1,"durationMs":-1}"""), PlayerState(positionMs = 5L, durationMs = 9L))
+        assertEquals(5L, t.positionMs)
+        assertEquals(9L, t.durationMs)
+    }
+
     @Test fun badValuesAreDropped() {
         val s = PlayerState.fromExtension(
             JSONObject("""{"title":"${"x".repeat(1000)}","artwork":"http://insecure","uri":"javascript:x"}"""),

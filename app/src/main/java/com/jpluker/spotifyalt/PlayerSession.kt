@@ -150,6 +150,36 @@ object PlayerSession {
      * or goes back a page, and at Home it answers "root" and the app goes to the background so
      * music keeps playing. If the page doesn't answer, browser history as before.
      */
+    // ------------------------------------------------------------ coming back
+
+    /** How long the app must be away before opening it refreshes Spotify's page. */
+    const val REFRESH_AFTER_MS = 10 * 60 * 1000L
+    private var awaySince = 0L
+
+    fun wentAway() {
+        awaySince = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /**
+     * Opening the app after a while: Spotify may have dropped this page as a player overnight
+     * ("No such device"), and play then went to the official app. Joseph: "I would prefer it would
+     * do it when I opened the app". The page decides (it won't reload while music plays here);
+     * with no page to ask, the app reloads it.
+     */
+    fun cameBack() {
+        val since = awaySince
+        awaySince = 0L
+        if (since == 0L) return
+        val away = android.os.SystemClock.elapsedRealtime() - since
+        if (away < REFRESH_AFTER_MS) return
+        if (port != null) {
+            sendToPage("resume:$away")
+        } else {
+            Log.i(TAG, "Back after ${away / 1000} s with no page bridge: reloading")
+            session?.reload()
+        }
+    }
+
     fun back() {
         val p = port
         if (p == null) {

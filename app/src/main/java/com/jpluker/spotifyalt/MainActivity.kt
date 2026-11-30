@@ -66,7 +66,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         current = java.lang.ref.WeakReference(this)
+        PlayerSession.cameBack()
         Updater.checkIfDue(this)
+    }
+
+    override fun onPause() {
+        PlayerSession.wentAway()
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
