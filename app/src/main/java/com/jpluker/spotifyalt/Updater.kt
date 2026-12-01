@@ -62,7 +62,11 @@ object Updater {
             .put("busy", busy)
             .put("status", status)
             .put("available", a?.versionName ?: JSONObject.NULL)
+            .put("links", Links.state(c)) // the settings panel's "Spotify links" line
     }
+
+    /** Sends the state again (back from Android's link settings). */
+    fun refresh(c: Context) = publish(c)
 
     private fun publish(c: Context) {
         val s = state(c)
@@ -74,6 +78,7 @@ object Updater {
         when (req.optString("action")) {
             "check" -> check(c.applicationContext, manual = true)
             "install" -> if (activity != null) install(activity) else Log.w(TAG, "Install needs the app open")
+            "link-settings" -> if (activity != null) Links.openSettings(activity)
             "set" -> {
                 val key = req.optString("key")
                 if (key == "auto" || key == "test") {

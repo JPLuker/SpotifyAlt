@@ -901,3 +901,50 @@ test('phone: keyboard hints, the "Keyboard shortcuts" item and the search box\'s
   const css = fs.readFileSync(path.join(__dirname, '..', '..', 'extension', 'heartline.css'), 'utf8');
   assert.match(css, /html\.hl-screens \[data-hl-keys\] \{\s*display: none/);
 });
+
+test('phone: the search hint reads "Search" ("Wh" was "What do you want to play?" cut off)', async () => {
+  const { w, d } = setup({ html: SEARCHING.replace('value="dave"', 'value="" placeholder="What do you want to play?"') });
+  await signIn(w);
+  await tick(300);
+  assert.equal(d.querySelector('[data-testid="search-input"]').placeholder, 'Search');
+});
+
+test('phone: a suggestion list that holds only its keyboard hints as it opens is not hidden (0.5.31)', async () => {
+  const html = SEARCHING.replace('<div role="listbox"><div role="option">unbelievable dave</div></div>', '<div role="listbox"></div>');
+  const { w, d } = setup({ html });
+  await signIn(w);
+  await tick(300);
+  assert.ok(d.querySelector('.hints').hasAttribute('data-hl-keys'), 'the hints row goes');
+  assert.ok(!d.querySelector('#portal').closest('[data-hl-keys]') && !d.querySelector('.pop').closest('[data-hl-keys]'), 'the list box stays');
+  assert.ok(!d.querySelector('[role="listbox"]').closest('[data-hl-keys]'));
+});
+
+test('artist page: diagnostics say where Spotify\'s liked-songs box is', async () => {
+  const html = HOME.replace('</body>', '<div id="mv"><section data-testid="artist-page"><div class="grid" style="display:grid"><div><h2>Popular</h2><div data-testid="tracklist-row">a</div></div><div class="liked"><a href="/collection/tracks?artist=X"><span>Liked Songs</span><span>You\'ve liked 4 songs</span></a></div></div></section></div></body>');
+  const { w } = setup({ html });
+  await signIn(w);
+  await tick(100);
+  assert.match(w.__heartline.diagnosticText(), /Artist liked songs: found ".*liked 4 songs.*link \/collection\/tracks\?artist=X/);
+});
+
+test('settings: "Spotify links" says where links open and opens Android\'s link settings', async () => {
+  const { w, d } = setup();
+  await signIn(w);
+  if (!w.HTMLDialogElement.prototype.showModal) w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  const sent = [];
+  w.addEventListener('message', (e) => {
+    if (e.data && e.data.source === 'heartline-page' && e.data.type === 'update') sent.push(e.data.request);
+  });
+  w.__heartline.openPanel();
+  await tick(10);
+  const fromApp = (state) => w.dispatchEvent(new w.MessageEvent('message', { data: { source: 'heartline-app', type: 'update-state', state }, source: w }));
+  fromApp({ installed: '0.5.32', auto: true, test: true, busy: false, status: '', available: null, links: 'elsewhere' });
+  const box = d.querySelector('.hl-updates');
+  assert.match(box.textContent, /Spotify links open in another app/);
+  assert.match(box.textContent, /Share it to Heartline/);
+  [...box.querySelectorAll('button')].find((b) => b.textContent === 'Open link settings').click();
+  await tick(10);
+  assert.ok(sent.some((r) => r.action === 'link-settings'));
+  fromApp({ installed: '0.5.32', auto: true, test: true, busy: false, status: '', available: null, links: 'heartline' });
+  assert.match(d.querySelector('.hl-updates').textContent, /Spotify links open in Heartline\./);
+});

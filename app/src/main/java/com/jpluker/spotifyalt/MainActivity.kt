@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
         current = java.lang.ref.WeakReference(this)
         PlayerSession.cameBack()
         Updater.checkIfDue(this)
+        Updater.refresh(this) // the "Spotify links" line, after Android's link settings
     }
 
     override fun onPause() {
@@ -89,9 +90,11 @@ class MainActivity : AppCompatActivity() {
             Updater.ACTION_INSTALL -> Updater.handle(this, org.json.JSONObject().put("action", "install"), this)
             Intent.ACTION_VIEW -> {
                 // DeepDive's sign-in coming back from the browser, else a Spotify link.
-                if (!DeepDive.onCallback(this, intent.dataString)) {
-                    UrlPolicy.playerUrlFrom(intent.dataString)?.let(PlayerSession::loadUri)
-                }
+                if (!DeepDive.onCallback(this, intent.dataString)) Links.open(this, intent.dataString)
+            }
+            // Share → Heartline from any app: the first link in the text.
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)?.let { text ->
+                Links.open(this, UrlPolicy.firstUrl(text) ?: text.trim())
             }
         }
     }

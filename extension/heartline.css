@@ -1200,8 +1200,13 @@ html.hl-screens [data-hl-keys] {
 }
 
 /* With the browse button gone, the words get the box (the ✕ sat on "Mo"). */
-html.hl-screens #global-nav-bar form,
+html.hl-screens #global-nav-bar form {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+
 html.hl-screens #global-nav-bar form input {
+  width: 100% !important;
   min-width: 0 !important;
 }
 

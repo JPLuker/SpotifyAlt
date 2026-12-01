@@ -15,7 +15,7 @@
   'use strict';
   if (window.__heartline) return;
 
-  const VERSION = '0.3.41';
+  const VERSION = '0.3.42';
   const LOG = '[Heartline]';
   const SETTINGS_KEY = 'heartline.settings';
   const HASHES_KEY = 'heartline.queryHashes';
@@ -1553,6 +1553,29 @@
       actions.append(install);
     }
     box.append(actions);
+    // Spotify links from other apps (Joseph: "Can we make it so Spotify playlist links open in
+    // heartline?"). Android lets Spotify's own app keep open.spotify.com until you add it here.
+    const linksHead = document.createElement('h3');
+    linksHead.className = 'hl-panel-sub';
+    linksHead.textContent = 'Spotify links';
+    const linksLine = document.createElement('p');
+    linksLine.className = 'hl-status hl-links-status';
+    linksLine.textContent = {
+      heartline: 'Spotify links open in Heartline.',
+      elsewhere: 'Spotify links open in another app, usually Spotify\'s. To open them here: turn off "Open supported links" in the Spotify app\'s settings, then add open.spotify.com to Heartline.',
+    }[st.links] || 'Android doesn\'t say where Spotify links open. Heartline\'s link settings can change it.';
+    const linksNote = document.createElement('p');
+    linksNote.className = 'hl-note';
+    linksNote.textContent = 'A link from an email or a shortened one: Share it to Heartline.';
+    const linksActions = document.createElement('div');
+    linksActions.className = 'hl-actions';
+    const linksBtn = document.createElement('button');
+    linksBtn.type = 'button';
+    linksBtn.className = st.links === 'heartline' ? 'hl-btn' : 'hl-btn hl-btn-primary';
+    linksBtn.textContent = 'Open link settings';
+    linksBtn.addEventListener('click', () => askApp({ action: 'link-settings' }));
+    linksActions.append(linksBtn);
+    box.append(linksHead, linksLine, linksActions, linksNote);
   }
 
   function barOutline() {
@@ -1608,7 +1631,8 @@
       `Connect: ${connectText()}`,
       `Top bar: ${topBarText()}`,
       `Search: ${searchText()}`,
-      `Keyboard bits hidden: ${[...document.querySelectorAll('[data-hl-keys]')].map((e) => e.getAttribute('data-hl-keys')).join(', ') || 'none'}`,
+      `Keyboard bits hidden: ${[...document.querySelectorAll('[data-hl-keys]')].map((e) => `${e.getAttribute('data-hl-keys')} ${e.tagName.toLowerCase()}"${textOf(e).slice(0, 24)}"`).join(', ') || 'none'}`,
+      `Artist liked songs: ${artistLikedText()}`,
       `DeepDive: ${deepdiveState ? `${deepdiveState.connected ? 'connected' : deepdiveState.clientId ? 'not connected' : 'not set up'}, Last.fm ${deepdiveState.lastfm ? 'yes' : 'no'}` : 'no word from the app'}${window.__hlDeepDive ? `, jobs ${window.__hlDeepDive.jobs().map((j) => `${j.kind}:${j.status}`).join(' ') || 'none'}` : ''}`,
       `DRM: ${drmResult}`,
       `Media: ${audio.join('; ') || 'none'}`,
@@ -3131,36 +3155,75 @@
   // words you typed on the results page ("Search crunched on results").
   const KEY_WORDS = /^((navigate|enter|select|open|close|esc|escape|to|and|tab|shift|ctrl|alt|cmd|space|or|then)( |$))+$/;
 
+  // Never hide a box that holds these: 0.5.31 hid Spotify's whole suggestion list, empty but for
+  // its "Navigate / Enter" row as it opened (Joseph: "no results show while typing in search").
+  const KEEP_VISIBLE = 'input, textarea, [role="listbox"], [role="option"], [role="menu"], ul, ol, a[href], img';
+
   function markKeyboardBits() {
     const marks = [];
     const add = (el, why) => {
       if (el && !marks.some(([m]) => m === el || m.contains(el))) marks.push([el, why]);
     };
     for (const kbd of document.querySelectorAll('kbd')) {
-      if (kbd.closest('.hl-panel, #hl-dd, [data-hl-keys]:not([data-hl-keys="hint"])')) continue;
-      // The whole hint ("↑↓ Navigate Enter", "Ctrl K"), while its words are only key names.
+      if (kbd.closest('.hl-panel, #hl-dd')) continue;
+      // The hint row ("↑↓ Navigate Enter"): up to three boxes up, while every word is a key name
+      // and nothing else is inside: no list, no link, no other button.
       let row = kbd;
-      for (let up = kbd.parentElement; up && up !== document.body; up = up.parentElement) {
+      for (let up = kbd.parentElement, depth = 0; up && up !== document.body && depth < 3; up = up.parentElement, depth++) {
+        if (up.matches(KEEP_VISIBLE) || up.querySelector(KEEP_VISIBLE) || up.querySelectorAll('button').length > 0) break;
         const words = textOf(up).toLowerCase().replace(/[^a-z]+/g, ' ').trim();
-        if (words && !KEY_WORDS.test(words)) break;
+        if (!words || !KEY_WORDS.test(words)) break;
         row = up;
       }
       add(row, 'hint');
     }
-    for (const el of document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a, [role="dialog"], [aria-label]')) {
+    for (const el of document.querySelectorAll('[role="menuitem"], [role="menu"] button, [role="menu"] a, [role="dialog"][aria-label]')) {
       const label = `${el.getAttribute('aria-label') || ''} ${el.matches('[role="dialog"]') ? '' : textOf(el)}`.trim();
       if (!/^keyboard shortcuts?\b/i.test(label)) continue;
-      add(el.closest('li') && !el.matches('[role="dialog"]') ? el.closest('li') : el, 'shortcuts');
+      const li = el.matches('[role="dialog"]') ? null : el.closest('li');
+      add(li && li.querySelectorAll('button, a').length === 1 ? li : el, 'shortcuts');
     }
     const browse = document.querySelector('#global-nav-bar [data-testid="browse-button"], #global-nav-bar button[aria-label="Browse"]');
     if (browse) {
-      // The button and the divider beside it: the biggest box around it with nothing else in it.
-      let box = browse;
-      while (box.parentElement && box.parentElement.id !== 'global-nav-bar' && !box.parentElement.querySelector('input') &&
-        box.parentElement.querySelectorAll('button, a').length === 1) box = box.parentElement;
-      add(box, 'browse');
+      // The button, and its wrapper only when the wrapper holds nothing else (the divider).
+      const up = browse.parentElement;
+      add(up && up.childElementCount === 1 && !up.querySelector(KEEP_VISIBLE) && up.id !== 'global-nav-bar' ? up : browse, 'browse');
     }
     markOnly('data-hl-keys', marks);
+    // Spotify's hint, "What do you want to play?", showed as "Wh" in the phone's box.
+    const input = searchInput();
+    if (input && input.placeholder !== 'Search') input.placeholder = 'Search';
+  }
+
+  // ---- Liked songs on an artist page (Joseph: "Where are my liked songs for artists")
+  // Spotify's box ("Liked Songs", "You've liked 4 songs", "By Purity Ring") sits beside Popular on
+  // a wide screen. Diagnostics say whether it's on the page and where, before anything moves it.
+  function artistLikedBox() {
+    const page = document.querySelector('[data-testid="artist-page"]');
+    if (!page) return null;
+    const hit = [...page.querySelectorAll('span, p, div, a, h2')].find((n) =>
+      n.childElementCount === 0 && /you['’]ve liked \d+ songs?|liked songs/i.test(n.textContent || ''));
+    if (!hit) return null;
+    let box = hit;
+    for (let i = 0; i < 6 && box.parentElement && box.parentElement !== page; i++) {
+      if (box.parentElement.querySelector('[data-testid="tracklist-row"]')) break;
+      box = box.parentElement;
+    }
+    return box;
+  }
+
+  function artistLikedText() {
+    if (!document.querySelector('[data-testid="artist-page"]')) return 'not an artist page';
+    const box = artistLikedBox();
+    if (!box) return 'not on the page';
+    const r = box.getBoundingClientRect();
+    const cs = getComputedStyle(box);
+    const link = box.querySelector('a[href]') || box.closest('a[href]');
+    const up = box.parentElement;
+    const ucs = up ? getComputedStyle(up) : null;
+    return `found "${textOf(box).slice(0, 50)}" at x ${Math.round(r.left)} w ${Math.round(r.width)} h ${Math.round(r.height)}, ${cs.display}/${cs.visibility}` +
+      `${link ? `, link ${String(link.getAttribute('href')).slice(0, 60)}` : ''}; parent ${up ? `${up.tagName.toLowerCase()} ${ucs.display} cols "${ucs.gridTemplateColumns}" ${up.childElementCount} children` : 'none'}; ` +
+      `outline ${outlineOf(up || box, 20, 4)}`;
   }
 
   let searchTimer = null;

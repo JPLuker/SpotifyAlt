@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.42] — 2026-12-01
+### Fixed
+- Phone search: suggestions show again while typing. 0.3.41's keyboard-hint hiding took the whole suggestion list when it held only its "Navigate / Enter" row as it opened; it now never hides a box with a list, link, button, picture or input in it.
+- Phone search box: the hint reads "Search" (Spotify's "What do you want to play?" showed as "Wh") and the words get the whole box.
+### Added
+- Settings → Spotify links (Android): where Spotify links open, and a button to Android's link settings. Diagnostics gain `Artist liked songs:` (where Spotify's liked-songs box on an artist page is) and say what each hidden keyboard bit is. No desktop change.
+
 ## [0.3.41] — 2026-11-30
 ### Fixed
 - Player cover: asks Spotify for the 640 px cover instead of the 300 px (or 64 px) one, so the phone's full-screen player is sharp.
