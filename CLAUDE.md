@@ -10,7 +10,7 @@ Read [JPLuker/InternalDesignGuidelines](https://github.com/JPLuker/InternalDesig
 | `extension/` | The page script: one-click Liked Songs hearts, restyle, settings panel, custom CSS, app bridge. Runs in Spotify's page (main world). Shared by Android, desktop and Chrome. |
 
 ## Direction (Joseph, 2026-11-23)
-"Both, Android first", then "We are focusing on android first". Android was rebuilt as GeckoView + the extension (Joseph: "just do whatever you want", taken as yes to GeckoView, issue #5). Desktop is done and on hold until he tests. He also asked for a **full restyle** of Spotify's UI through the extension (see Identity). The repo "will probably be private": no license, all rights reserved (issue #2).
+"Both, Android first", then "We are focusing on android first". Android was rebuilt as GeckoView + the extension (Joseph: "just do whatever you want", taken as yes to GeckoView, issue #5). Desktop is done and on hold until he tests. He also asked for a **full restyle** of Spotify's UI through the extension (see Identity). No license, all rights reserved (issue #2). The repo stays public so the app's in-app updates can read GitHub Releases (Joseph, 2026-11-29).
 
 ## Android map
 | Path | Job |

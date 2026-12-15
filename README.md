@@ -15,7 +15,7 @@ The Spotify web player as its own app, with the heart button back and Spotify re
 
 ## Android
 
-Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" run (Actions tab, `spotifyalt-android` artifact). It's signed with your release key, so each new one installs over the last and keeps you signed in. The `-debug.apk` beside it is for troubleshooting only. arm64 only, which covers current phones.
+Install `SpotifyAlt-<version>-Android-arm64.apk` from the newest `android-v<version>-untested-android` release on the Releases page. After that the app updates itself. It's signed with your release key, so each new one installs over the last and keeps you signed in. The `-debug.apk` beside it is for troubleshooting only. arm64 only, which covers current phones.
 
 - **Phone layout:** the top bar has **Home** and Spotify's search on the left, **Library** and **Settings** at the right. Home is also always one Back away. The page fits the screen; shelves scroll sideways and song lists show title and length only.
 - **Home:** Heartline's own Home shows only your music in a fixed set of sections that ends (no endless feed): Jump back in (Liked Songs and your Recents), Made for you (your Daily Mixes and the like), your mixes, and your playlists. Shelves like "More like …", stations and new releases stay out. It's built from what Spotify's page already loads, so it makes no extra requests. Turn it off in settings to get Spotify's Home back.
@@ -26,7 +26,8 @@ Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" ru
 - **Updates:** SpotifyAlt checks for a new version once a day and tells you in a notification. Tap **Update**, then confirm in Android's installer. Music stops while it installs. Heartline settings has **Check now**, and switches for the daily check and for test builds.
 - **Settings:** the gear at the top right (or long-press the app icon and choose **Heartline settings**). Spotify settings, Account and Log out are there too, since the profile menu is gone. You can turn the restyle, the hearts and the phone layout on or off there, and add your own CSS. **Copy diagnostic info** copies what's needed to fix a problem (no passwords or tokens).
 - **Back** goes back a page. At the start page it sends the app to the background so music keeps playing.
-- Spotify web links open in SpotifyAlt when you pick it from the "Open with" list.
+- **Spotify links:** Settings → Spotify links shows where links open and opens Android's Open by default page. Share → Heartline works from any app, including short links and email click trackers that end at open.spotify.com.
+- **DeepDive:** Dip, Dive and Multi-Dip from the DeepDive button in the top bar or an artist page. It runs on your own Spotify app's Client ID (Settings → DeepDive → Connect), never on the web player's sign-in, and Dips need a Last.fm key. Jobs run in the background, with a notification when one finishes while you are away.
 
 ## Network connections
 
@@ -34,6 +35,9 @@ Install `SpotifyAlt-<version>-Android-arm64.apk` from the latest "Android CI" ru
 |---|---|---|
 | `*.spotify.com`, `*.scdn.co`, `*.spotifycdn.com` | While you use it | The same requests Spotify's web player makes. Heartline adds Liked Songs lookups and saves to `api-partner.spotify.com` (or, if that fails, `api.spotify.com/v1/me/library`), and, only when the page doesn't say which song is playing, one "currently playing" request to `api.spotify.com` per song, using the sign-in token Spotify's own page already sends. The media card loads album art from Spotify's image server. |
 | `api.github.com`, `github.com`, GitHub's download hosts | Once a day, and when you tap **Check now** or **Update** | Asks for SpotifyAlt's release list and downloads an update you chose. Nothing about you. |
+| `accounts.spotify.com`, `api.spotify.com` | Only after you connect DeepDive, and while a DeepDive job runs | DeepDive's sign-in, then catalogue and Liked Songs reads, playlist saves and likes, on **your own** Client ID. The sign-in is encrypted on the phone and never given to Spotify's page. |
+| `ws.audioscrobbler.com` (Last.fm) | When you start a Dip | An artist's name and your Last.fm key, to get that artist's top tracks. |
+| The host of a link you share to Heartline | When you share a short or tracking link | Plain requests, no cookies, following redirects until the link reaches open.spotify.com or stops. |
 | Google's Widevine services | When playback starts | Android's DRM system fetches licenses for Spotify's protected audio, the same as any browser. |
 
 On Android, Firefox's tracker blocking is on, with analytics added, so Spotify's page can't send your listening to Google Analytics. Ads aren't blocked.
